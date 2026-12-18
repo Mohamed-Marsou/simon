@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { DataStore } from './store'
 import { ChatService, type ChatEvent } from './chat'
 import { MockEngine } from './engine'
+import { decide } from './policy'
 import { buildSystemPrompt, KICKOFF } from './prompts'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
@@ -43,6 +44,7 @@ describe('ChatService', () => {
 })
 
 describe('approvals and limits', () => {
+  beforeEach(() => { writeFileSync(join(store.framework().dir, 'framework.json'), JSON.stringify({ freeResearch: false })) })
   it('asks before a web search and continues when allowed', async () => {
     const s = store.createSession('scout', null)
     const p = chat.send(s.id, 'please search for clinics')
@@ -191,5 +193,58 @@ describe('framework: folders, hand-over and low token use', () => {
     const busy = run.map((s) => chat.send(s.id, 'slow'))
     await expect(chat.send(store.createSession('scout', null).id, 'hi')).rejects.toThrow('TOO_MANY_RUNNING')
     run.forEach((s) => chat.stop(s.id)); await Promise.all(busy)
+  })
+})
+
+describe('the master brain acts for the owner', () => {
+  const setup = async (): Promise<{ id: string; sessionId: string; messageId: string }> => {
+    const s = store.createSession('master', null)
+    await chat.send(s.id, 'a'); await chat.send(s.id, 'b')
+    const id = chat.approvePlan(s.id, store.getSession(s.id)!.messages.at(-1)!.id).id
+    await chat.send(s.id, 'start now please')
+    return { id, sessionId: s.id, messageId: store.getSession(s.id)!.messages.at(-1)!.id }
+  }
+
+  it('proposes actions and does nothing until Start', async () => {
+    const { sessionId, messageId } = await setup()
+    const m = store.getSession(sessionId)!.messages.at(-1)!
+    expect(m.actions).toMatchObject({ open: 'brand', background: [{ agent: 'scout' }] })
+    expect(m.text).not.toContain('simon-actions')
+    expect(store.listSessions({ agentId: 'scout' })).toHaveLength(0)
+    chat.dismissActions(sessionId, messageId)
+    await expect(chat.runActions(sessionId, messageId)).rejects.toThrow('NO_PENDING_ACTION')
+  })
+  it('opens Brand first while Scout works on the side and leaves a report', async () => {
+    const { id, sessionId, messageId } = await setup()
+    await chat.runActions(sessionId, messageId)
+    expect(events.find((e) => e.type === 'handover')).toMatchObject({ agentId: 'brand' })
+    expect(store.readDoc(id, 'reports/scout-mission.md')).toContain('Clinic Atlas')
+    expect(store.getProject(id)).toMatchObject({ side: ['scout'] })
+    expect(store.getProject(id)!.order![0]).toBe('brand')
+    expect(chat.inbox().map((x) => x.kind)).toContain('report')
+    const mission = store.listSessions({ agentId: 'scout' })[0]
+    chat.markSeen(mission.id)
+    expect(chat.inbox().map((x) => x.kind)).not.toContain('report')
+    expect(() => store.stepAction(id, 'BR-01', 'confirm')).not.toThrow() // Scout's open steps do not block Brand
+  })
+})
+
+describe('what agents may do without asking', () => {
+  const root = join(tmpdir(), 'simon-root'), cwd = join(root, 'projects', 'p')
+  const run = (tool: string, input: Record<string, unknown>, free = true): string => decide(tool, input, cwd, root, free)
+  it('keeps reading inside Simon data', () => {
+    expect(run('Read', { file_path: 'brief.md' })).toBe('allow')
+    expect(run('Read', { file_path: join(tmpdir(), 'secret.txt') })).toBe('deny')
+    expect(run('Read', { file_path: '../../../secret.txt' })).toBe('deny')
+    expect(run('Glob', { pattern: join(tmpdir(), '*') })).toBe('deny')
+    expect(run('Grep', { pattern: 'a.*b', path: cwd })).toBe('allow')
+  })
+  it('saves notes freely only inside the project', () => {
+    expect(run('Write', { file_path: 'reports/scout.md' })).toBe('allow')
+    expect(run('Write', { file_path: 'project.json' })).toBe('ask')
+    expect(run('Write', { file_path: '../other/x.md' })).toBe('deny')
+    expect(run('WebSearch', { query: 'x' })).toBe('allow')
+    expect(run('WebSearch', { query: 'x' }, false)).toBe('ask')
+    expect(run('Bash', { command: 'dir' })).toBe('ask')
   })
 })

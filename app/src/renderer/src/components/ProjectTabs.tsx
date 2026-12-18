@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ProjectEvent } from '@shared/schema'
 import { useAppData } from '../data/AppData'
 import { when } from '../lib/text'
+import { Markdown } from './Markdown'
 import s from './Pages.module.scss'
 
 export type Tab = 'Board' | 'Timeline' | 'Sessions' | 'Notes' | 'Decisions' | 'Files'
@@ -29,7 +30,7 @@ export function ProjectTab({ tab, projectId, onOpenSession }: { tab: Exclude<Tab
   if (tab === 'Files') return <div className={s.page}>
     <button className={s.row} onClick={() => void window.simon.data.openFolder(projectId)}><b>Open project folder</b></button>
     {docs?.files.length === 0 && <p className={s.dim}>No files yet. They are written when you approve a plan.</p>}
-    {docs?.files.map((f) => <details key={f.name}><summary>{f.name}</summary><pre>{f.text}</pre></details>)}
+    {docs?.files.map((f) => <details key={f.name}><summary>{f.name}</summary><Markdown text={f.text} /></details>)}
   </div>
   return <div className={s.page}>{list.length === 0 && <p className={s.dim}>Nothing yet.</p>}
     {list.map((e, i) => <div key={i} className={s.row}><b>{e.stepId ? `${e.stepId} · ` : ''}{e.text}</b><span className={s.tag}>{e.type}</span><small>{when(e.ts)}</small></div>)}</div>

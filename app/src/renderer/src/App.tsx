@@ -71,10 +71,11 @@ export function App(): JSX.Element {
   useEffect(() => window.simon.chat.onEvent((e) => {
     if (e.type !== 'done') return
     playSound(settings.soundPack, 'done')
-    if (settings.speakReplies) void window.simon.sessions.get(e.sessionId).then((x) => { const last = x?.messages.at(-1); if (last?.role === 'assistant') speak(last.text, workspace.voiceId) })
+    if (settings.speakReplies) void window.simon.sessions.get(e.sessionId).then((x) => { const last = x?.messages.at(-1); if (!x?.mission && last?.role === 'assistant') speak(last.text, workspace.voiceId) })
   }), [settings, workspace.voiceId])
   // The app moves you to the next agent when a plan is approved or a stage is finished.
   useEffect(() => window.simon.chat.onEvent((e) => {
+    if (e.type === 'mission') { setNotice(e.text); void refresh(); return }
     if (e.type !== 'handover') return
     setNotice(e.text); setActiveId(e.projectId)
     void refresh().then(() => { if (e.sessionId && e.agentId) { setPanelOpen(false); setView({ kind: 'session', id: e.sessionId, agentId: e.agentId }) } })
@@ -134,10 +135,11 @@ export function App(): JSX.Element {
               : !project.hasPlan ? <EmptyState kind="no-plan" onNew={() => setNewProject(true)} />
               : <Board columns={board.columns} hideDone={hideDone} onStep={(id, action) => { if (action === 'skip' || action === 'revise') setAsk({ stepId: id, action }); else void runStep(id, action) }} />}
           </> : <SessionView sessionId={view.id} version={chat.tick} streaming={chat.streams[view.id] ?? null} onFresh={async () => { const r = await window.simon.chat.fresh(view.id); if (r.ok && r.session) { await refresh(); setView({ kind: 'session', id: r.session.id, agentId: r.session.agentId }) } else setNotice('Could not write the handoff note.') }} onBack={() => setView({ kind: 'board' })} />}
-          <CommandBar onHover={setGlow} draft={draft} onDraft={setDraft} onSend={send} voice={dictation.state} seconds={dictation.seconds} error={dictation.error ?? (chat.error ? `ENGINE:${chat.error}` : null)} onVoice={dictation.toggle} running={sessionId !== null && sessionId in chat.streams} onStop={() => sessionId && chat.stop(sessionId)}
+          <CommandBar onHover={setGlow} draft={draft} onDraft={setDraft} onSend={send} voice={dictation.state} seconds={dictation.seconds} preview={dictation.preview} error={dictation.error ?? (chat.error ? `ENGINE:${chat.error}` : null)} onVoice={dictation.toggle} running={sessionId !== null && sessionId in chat.streams} onStop={() => sessionId && chat.stop(sessionId)}
             placeholder={view.kind === 'session' ? 'Reply' : 'Ask, or tell the master brain what to do'} />
         </main>
-        <RightRail expanded={railWide} onToggle={() => setRailWide(!railWide)} approval={chat.approvals[0] ? { id: chat.approvals[0].id, agentName: chat.approvals[0].agentName, title: chat.approvals[0].title, detail: chat.approvals[0].detail } : null} onApproval={chat.respond} limits={chat.limits} />
+        <RightRail expanded={railWide} onToggle={() => setRailWide(!railWide)} approval={chat.approvals[0] ? { id: chat.approvals[0].id, agentName: chat.approvals[0].agentName, title: chat.approvals[0].title, detail: chat.approvals[0].detail } : null} onApproval={chat.respond} limits={chat.limits}
+          onOpenSession={(id, agentId) => { setView({ kind: 'session', id, agentId }); setPanelOpen(false) }} />
       </div>
       <AgentPanel agentId={panelAgent} open={panelOpen} left={navW} onClose={closePanel}
         onOpenSession={(id) => { setView({ kind: 'session', id, agentId: panelAgent }); setPanelOpen(false) }}

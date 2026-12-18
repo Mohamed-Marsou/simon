@@ -1,7 +1,7 @@
 import type { InboxItem } from '../hooks/useInbox'
 import s from './Pages.module.scss'
 
-const LABEL = { approval: 'needs OK', plan: 'plan', memory: 'memory', step: 'next step' }
+const LABEL = { approval: 'needs OK', plan: 'plan', memory: 'memory', report: 'report', step: 'next step' }
 
 export function InboxPage({ items, onOpen }: { items: InboxItem[]; onOpen: (i: InboxItem) => void }) {
   return (

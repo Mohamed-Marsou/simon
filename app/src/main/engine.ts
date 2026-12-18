@@ -19,6 +19,7 @@ export interface RunArgs {
   signal: AbortSignal
   onEvent: (e: EngineEvent) => void
   askPermission: (req: PermissionRequest) => Promise<boolean>
+  guard?: (req: PermissionRequest) => 'allow' | 'ask' | 'deny'
 }
 
 export interface Engine { run(args: RunArgs): Promise<void> }
@@ -62,14 +63,23 @@ export class ClaudeEngine implements Engine {
         settingSources: [], // do not load the owner's personal Claude Code settings into agents
         includePartialMessages: true,
         abortController,
+        // Runs before every tool call, so nothing outside the allowed folders gets through unseen.
+        hooks: {
+          PreToolUse: [{ hooks: [async (h) => {
+            const x = h as { tool_name?: string; tool_input?: unknown }
+            const verdict = a.guard?.({ tool: x.tool_name ?? '', input: (x.tool_input ?? {}) as Record<string, unknown> })
+            return verdict === 'deny' ? { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, permissionDecision: 'deny' as const, permissionDecisionReason: 'Outside what this agent may touch.' } } : {}
+          }] }]
+        },
         canUseTool: async (tool, input) => {
-          if (isReadOnlyTool(tool)) return { behavior: 'allow', updatedInput: input }
+          if (!a.guard && isReadOnlyTool(tool)) return { behavior: 'allow', updatedInput: input }
           const ok = await a.askPermission({ tool, input })
           return ok ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: 'The owner denied this action.' }
         }
       }
     })
     let streamed = false
+    let usage: Promise<void> | null = null
     for await (const m of q) {
       const msg = m as Record<string, any>
       if (msg.session_id && msg.type === 'system') a.onEvent({ type: 'sdk-session', id: msg.session_id })
@@ -77,6 +87,13 @@ export class ClaudeEngine implements Engine {
         const d = msg.event?.type === 'content_block_delta' ? msg.event.delta : null
         if (d?.type === 'text_delta' && d.text) { streamed = true; a.onEvent({ type: 'text', text: d.text }) }
       } else if (msg.type === 'assistant') {
+        // The limit events only carry a percentage near the limit, so ask for it directly once per reply.
+        usage ??= q.usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET({ skipBehaviors: true }).then((u) => {
+          for (const kind of ['five_hour', 'seven_day'] as const) {
+            const w = u.rate_limits?.[kind]
+            if (typeof w?.utilization === 'number') a.onEvent({ type: 'limits', kind, utilization: w.utilization, resetsAt: w.resets_at ? Math.round(Date.parse(w.resets_at) / 1000) : undefined })
+          }
+        }).catch(() => undefined)
         for (const b of msg.message?.content ?? []) {
           if (b.type === 'tool_use') a.onEvent({ type: 'tool', summary: describeTool(b.name, b.input ?? {}) })
           if (b.type === 'text' && !streamed && b.text) a.onEvent({ type: 'text', text: b.text })
@@ -92,6 +109,7 @@ export class ClaudeEngine implements Engine {
         const u = msg.usage ?? {}
         const context = (u.input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0)
         a.onEvent({ type: 'usage', input: context, output: u.output_tokens ?? 0, context })
+        await Promise.race([usage ?? Promise.resolve(), new Promise((r) => setTimeout(r, 3000))])
         if (msg.subtype !== 'success') throw new Error(`ENGINE_${String(msg.subtype).toUpperCase()}`)
       }
     }
@@ -118,6 +136,8 @@ export class MockEngine implements Engine {
     }
     if (p.includes('slow')) await wait(4000)
     if (a.prompt.includes('## Summary')) await emit('## Summary\nMock summary of the stage.\n## Report\nMock full report.')
+    else if (p.includes('side mission from the owner')) await emit('## Competitors\n- **Clinic Atlas**: [atlas.example](https://atlas.example)')
+    else if (a.systemPrompt.includes('YOU ARE THE MASTER BRAIN') && p.includes('start now')) await emit('Here is what I will do.\n\n```simon-actions\n{"open": "brand", "background": [{"agent": "scout", "task": "List competitor websites in Casablanca."}]}\n```')
     else if (a.systemPrompt.includes('YOU ARE THE MASTER BRAIN') && !a.systemPrompt.includes('PROJECT CONTEXT')) {
       if (turn === 1) await emit('Who books appointments today, and what must the site prove in the first 10 seconds?')
       else await emit(`Clear. Here is the plan.\n\n\`\`\`simon-plan\n${JSON.stringify({

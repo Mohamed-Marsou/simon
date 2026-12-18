@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import type { Settings } from '@shared/schema'
 import { VOICES } from '@shared/voices'
 import { useAppData } from '../data/AppData'
@@ -6,6 +7,8 @@ import s from './Pages.module.scss'
 
 export function SettingsPage({ settings, onSettings }: { settings: Settings; onSettings: (p: Partial<Settings>) => void }) {
   const { workspace, refresh } = useAppData()
+  const [words, setWords] = useState<string | null>(null)
+  useEffect(() => { void window.simon.words.get().then(setWords) }, [workspace.id])
   const update = async (patch: { voiceId?: string; projectLimit?: number; memoryLimit?: number }) => { await window.simon.workspaces.update(patch); await refresh() }
   return (
     <div className={s.page}>
@@ -14,6 +17,10 @@ export function SettingsPage({ settings, onSettings }: { settings: Settings; onS
         {VOICES.map((v) => <label key={v.id}><input type="radio" name="voice" checked={workspace.voiceId === v.id} onChange={() => void update({ voiceId: v.id })} />
           <b>{v.name}</b><span>{v.description}</span><button type="button" onClick={() => speak(`Hello, this is ${v.name}.`, v.id)}>Preview</button></label>)}
         <label><input type="checkbox" checked={settings.speakReplies} onChange={(e) => onSettings({ speakReplies: e.target.checked })} />Read replies aloud</label>
+      </section>
+      <section className={s.set}><h3>Names dictation should get right</h3>
+        <p className={s.dim}>One per line, such as client names. Words that sound close are corrected to these.</p>
+        {words !== null && <textarea aria-label="My words" rows={4} defaultValue={words} onBlur={(e) => void window.simon.words.set(e.target.value)} />}
       </section>
       <section className={s.set}><h3>Sounds</h3>
         <label>Sound pack<select aria-label="Sound pack" value={settings.soundPack} onChange={(e) => { const soundPack = e.target.value as Settings['soundPack']; onSettings({ soundPack }); playSound(soundPack, 'done') }}>

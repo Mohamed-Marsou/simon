@@ -9,8 +9,9 @@ export interface Approval { id: string; agentName: string; title: string; detail
 
 const k = (n: number): string => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n))
 
-export function RightRail({ expanded, onToggle, approval, onApproval, limits }: {
+export function RightRail({ expanded, onToggle, approval, onApproval, limits, onOpenSession }: {
   expanded: boolean; onToggle: () => void; approval: Approval | null; onApproval: (id: string, allow: boolean) => void; limits: Limits
+  onOpenSession: (id: string, agentId: string) => void
 }) {
   const { workspace, projects, sessions } = useAppData()
   const open = projects.length
@@ -33,6 +34,9 @@ export function RightRail({ expanded, onToggle, approval, onApproval, limits }: 
         {approval && <div className={`${s.card} ${s.ask}`} role="alertdialog" aria-label="Needs your OK"><div className={s.warnText}>Needs your OK</div><b>{approval.agentName} {approval.title}</b>
           <code>{approval.detail}</code>
           <div className={s.two}><button className={s.primary} onClick={() => onApproval(approval.id, true)}>Allow</button><button onClick={() => onApproval(approval.id, false)}>Deny</button></div></div>}
+        {sessions.some((x) => x.mission?.state === 'running') && <div className={s.card} aria-label="Working now"><div className={s.h}><span>WORKING NOW</span></div>
+          {sessions.filter((x) => x.mission?.state === 'running').map((x) => <div key={x.id} className={s.working}><b>{workspace.agents.find((a) => a.id === x.agentId)?.name}</b><small>{x.mission!.task}</small>
+            <button onClick={() => onOpenSession(x.id, x.agentId)}>Watch</button></div>)}</div>}
         <div className={s.card}><div className={s.h}><span>USAGE</span><span>{k(tokens)} tokens</span></div>
           {(['five_hour', 'seven_day'] as const).map((kind) => { const l = limits[kind]; return l
             ? <div key={kind}><div className={s.h}><b>{kind === 'five_hour' ? '5-hour limit' : 'Weekly limit'}</b><b>{Math.round(l.utilization)}%</b></div><div className={s.meter}><i style={{ width: `${Math.min(100, l.utilization)}%` }} /></div><small>{untilReset(l.resetsAt)}</small></div>

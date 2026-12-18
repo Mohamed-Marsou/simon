@@ -2,8 +2,10 @@ import { existsSync, mkdirSync } from 'node:fs'
 import type { AgentDef, Session, Message, Project, StepActionName } from '../shared/schema'
 import { newId, type DataStore } from './store'
 import { approvalTitle, describeTool, type Engine } from './engine'
-import { buildSystemPrompt, toolsFor, splitHandoff, HANDOFF_PROMPT, KICKOFF, type PromptInput } from './prompts'
-import { extractPlan } from './plan'
+import { buildSystemPrompt, toolsFor, splitHandoff, HANDOFF_PROMPT, KICKOFF, missionPrompt, type PromptInput } from './prompts'
+import { extractPlan, extractActions } from './plan'
+import { decide } from './policy'
+import { orderAgents } from '../shared/order'
 import { isStatusQuestion, statusAnswer } from './status'
 
 export type ChatEvent =
@@ -15,6 +17,7 @@ export type ChatEvent =
   | { type: 'approval'; approval: PendingApproval }
   | { type: 'approval-closed'; id: string }
   | { type: 'limits' }
+  | { type: 'mission'; projectId: string; sessionId: string; text: string }
   | { type: 'handover'; sessionId: string | null; agentId: string | null; projectId: string; text: string }
 
 const CONTEXT_WINDOW = 200_000
@@ -23,6 +26,7 @@ export interface PendingApproval { id: string; sessionId: string; agentName: str
 
 export class ChatService {
   private running = new Map<string, AbortController>()
+  private opening = new Set<string>()
   private pending = new Map<string, { info: PendingApproval; resolve: (ok: boolean) => void }>()
   constructor(private store: DataStore, private engine: Engine, private emit: (e: ChatEvent) => void) {}
 
@@ -104,15 +108,78 @@ export class ChatService {
     const project = this.store.getProject(projectId)
     if (!project) return
     const done = new Set(this.summarised(projectId))
-    const next = this.store.workspace().agents.find((a) => !done.has(a.id) && project.checklists[a.id]?.some((s) => s.state === 'todo'))
+    const next = orderAgents(this.store.workspace().agents, project).find((a) => !done.has(a.id) && !project.side?.includes(a.id) && project.checklists[a.id]?.some((s) => s.state === 'todo'))
     if (!next) {
       this.emit({ type: 'handover', sessionId: null, agentId: null, projectId, text: `${project.name}: every stage is finished.` })
       return
     }
-    const session = this.store.createSession(next.id, projectId, `${next.name}: ${project.name}`)
-    this.emit({ type: 'handover', sessionId: session.id, agentId: next.id, projectId, text: `Now with ${next.name}.` })
-    if (!this.store.framework().autoStart) return
+    await this.openAgent(projectId, next)
+  }
+
+  private async openAgent(projectId: string, agent: AgentDef): Promise<void> {
+    const project = this.store.getProject(projectId)!
+    const session = this.store.createSession(agent.id, projectId, `${agent.name}: ${project.name}`)
+    this.emit({ type: 'handover', sessionId: session.id, agentId: agent.id, projectId, text: `Now with ${agent.name}.` })
+    if (!this.store.framework().autoStart || !project.checklists[agent.id]?.length) return
     try { await this.send(session.id, KICKOFF) } catch (e) { this.emit({ type: 'error', sessionId: session.id, error: (e as Error).message }) }
+  }
+
+  // Start what the master brain proposed: side missions first, then move the owner.
+  async runActions(sessionId: string, messageId: string): Promise<void> {
+    const s = this.store.getSession(sessionId)
+    const m = s?.messages.find((x) => x.id === messageId)
+    if (!s || !m?.actions || m.actionsState !== 'pending') throw new Error('NO_PENDING_ACTION')
+    const project = s.projectId ? this.store.getProject(s.projectId) : null
+    if (!project) throw new Error('NO_PROJECT')
+    m.actionsState = 'done'
+    this.store.saveSession(s)
+    const agents = this.store.workspace().agents
+    const { open, background } = m.actions
+    this.store.setFocus(project.id, open, background.map((b) => b.agent))
+    const missions = background.map((b) => this.runMission(project.id, agents.find((a) => a.id === b.agent)!, b.task))
+    const target = agents.find((a) => a.id === open)
+    await Promise.all([...missions, target ? this.openAgent(project.id, target) : Promise.resolve()])
+  }
+
+  dismissActions(sessionId: string, messageId: string): void {
+    const s = this.store.getSession(sessionId)
+    const m = s?.messages.find((x) => x.id === messageId)
+    if (!s || !m?.actions || m.actionsState !== 'pending') throw new Error('NO_PENDING_ACTION')
+    m.actionsState = 'dismissed'
+    this.store.saveSession(s)
+  }
+
+  private async runMission(projectId: string, agent: AgentDef, task: string): Promise<void> {
+    const session = this.store.createSession(agent.id, projectId, `${agent.name}: side mission`)
+    session.mission = { task, state: 'running', seen: false }
+    this.store.saveSession(session)
+    this.emit({ type: 'mission', projectId, sessionId: session.id, text: `${agent.name} is working in the background.` })
+    let failed = false
+    try { await this.send(session.id, missionPrompt(task)) } catch (e) { failed = true; this.emit({ type: 'error', sessionId: session.id, error: (e as Error).message }) }
+    const done = this.store.getSession(session.id)!
+    const answer = done.messages.filter((x) => x.role === 'assistant').at(-1)?.text ?? ''
+    const ok = !failed && answer.length > 0 && !answer.endsWith('[stopped]')
+    const file = ok ? this.store.writeMissionReport(projectId, agent.id, answer) : ''
+    done.mission = { task, state: ok ? 'done' : 'failed', seen: false }
+    this.store.saveSession(done)
+    this.emit({ type: 'mission', projectId, sessionId: session.id, text: ok ? `${agent.name} finished: ${file}` : `${agent.name}'s side mission did not finish.` })
+  }
+
+  // A mission that was running when the app closed will never finish.
+  closeStaleMissions(): void {
+    for (const x of this.store.listSessions()) {
+      if (x.mission?.state !== 'running' || this.running.has(x.id)) continue
+      const s = this.store.getSession(x.id)!
+      s.mission = { ...s.mission!, state: 'failed' }
+      this.store.saveSession(s)
+    }
+  }
+
+  markSeen(sessionId: string): void {
+    const s = this.store.getSession(sessionId)
+    if (!s?.mission || s.mission.seen || s.mission.state === 'running') return
+    s.mission.seen = true
+    this.store.saveSession(s)
   }
 
   private async writeHandoff(projectId: string, agentId: string): Promise<void> {
@@ -155,12 +222,13 @@ export class ChatService {
   }
 
   // Things waiting on the owner that live in session files.
-  inbox(): { kind: 'plan' | 'memory'; sessionId: string; agentId: string; title: string; detail: string }[] {
+  inbox(): { kind: 'plan' | 'memory' | 'report'; sessionId: string; agentId: string; title: string; detail: string }[] {
     const limit = this.store.workspace().memoryLimit
     const items: ReturnType<ChatService['inbox']> = []
     for (const s of this.store.listSessions()) {
       const full = this.store.getSession(s.id)!
       const plan = full.messages.find((m) => m.planState === 'pending')?.plan
+      if (s.mission && s.mission.state !== 'running' && !s.mission.seen) items.push({ kind: 'report', sessionId: s.id, agentId: s.agentId, title: s.mission.state === 'done' ? 'Report ready' : 'Side mission failed', detail: s.title })
       if (plan) items.push({ kind: 'plan', sessionId: s.id, agentId: s.agentId, title: `Plan waiting: ${plan.projectName}`, detail: s.title })
       if (s.memoryPct >= limit) items.push({ kind: 'memory', sessionId: s.id, agentId: s.agentId, title: `Memory ${s.memoryPct}% full`, detail: s.title })
     }
@@ -200,7 +268,7 @@ export class ChatService {
     if (!isStatusQuestion(clean) && this.running.size >= fw.maxParallel) throw new Error('TOO_MANY_RUNNING')
 
     this.store.addMessage(sessionId, { role: 'user', text: clean })
-    if (session.messages.length === 0) {
+    if (session.messages.length === 0 && session.title === 'New session') {
       const s = this.store.getSession(sessionId)!
       s.title = clean.length > 44 ? `${clean.slice(0, 44)}…` : clean
       this.store.saveSession(s)
@@ -229,7 +297,11 @@ export class ChatService {
         resume: session.sdkSessionId,
         tools: toolsFor(agent),
         signal: ctl.signal,
-        askPermission: (req) => this.ask(sessionId, agent.name, req.tool, req.input),
+        guard: (req) => decide(req.tool, req.input, cwd, this.store.root, this.store.framework().freeResearch),
+        askPermission: async (req) => {
+          const verdict = decide(req.tool, req.input, cwd, this.store.root, this.store.framework().freeResearch)
+          return verdict === 'ask' ? this.ask(sessionId, agent.name, req.tool, req.input) : verdict === 'allow'
+        },
         onEvent: (e) => {
           if (e.type === 'text') { answer += e.text; this.emit({ type: 'delta', sessionId, text: e.text }) }
           else if (e.type === 'tool') { this.store.addMessage(sessionId, { role: 'tool', text: e.summary }); this.emit({ type: 'tool', sessionId, summary: e.summary }) }
@@ -257,6 +329,10 @@ export class ChatService {
       const { plan, display } = extractPlan(msg.text, this.store.workspace().agents.map((a) => a.id))
       msg.text = display
       if (plan) { msg.plan = plan; msg.planState = 'pending'; msg.chip = 'Plan ready' }
+      const acted = extractActions(msg.text, this.store.workspace().agents.map((a) => a.id))
+      msg.text = acted.display
+      // Acting needs a project: one that exists, or the plan in this same answer.
+      if (acted.actions && (plan || (s.projectId && this.store.getProject(s.projectId)?.hasPlan))) { msg.actions = acted.actions; msg.actionsState = 'pending' }
     }
     if (msg.text || msg.plan) { s.messages.push({ id: newId(), ts: new Date().toISOString(), ...msg }) }
     if (usage) {

@@ -12,7 +12,7 @@ const fail = async (msg) => { console.error('FAIL:', msg); await app.close(); pr
 const log = []
 page.on('console', (m) => log.push(m.text()))
 
-await page.waitForSelector('input[aria-label="Message"]')
+await page.waitForSelector('textarea[aria-label="Message"]')
 const mic = page.getByRole('button', { name: 'Voice activation' }).last() // prompt-bar button
 await mic.click()
 await page.waitForSelector('button[aria-pressed="true"]', { timeout: 10000 }).catch(() => fail('did not enter recording state'))
@@ -21,8 +21,8 @@ await page.waitForTimeout(6500) // fake mic loops the wav; record about one full
 await mic.click()
 console.log('recording state ok; stopped after', ((Date.now() - t0) / 1000).toFixed(1), 's')
 
-const input = page.locator('input[aria-label="Message"]')
-await page.waitForFunction(() => document.querySelector('input[aria-label="Message"]').value.length > 0, null, { timeout: 60000 })
+const input = page.locator('textarea[aria-label="Message"]')
+await page.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]').value.length > 0, null, { timeout: 60000 })
   .catch(async () => fail('no text arrived. toast: ' + (await page.locator('[role=alert]').allTextContents()).join('|') + ' log: ' + log.join(' | ')))
 const text = await input.inputValue()
 console.log('text box:', JSON.stringify(text))

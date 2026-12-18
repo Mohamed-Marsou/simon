@@ -36,5 +36,9 @@ for (let i = 0; i < 3; i++) {
 }
 await page.waitForSelector('text=100% · 5 of 5 steps')
 await check(true, '9. every agent finishes: 100%')
+await say('start now: send scout and take me to brand')
+await page.getByRole('button', { name: 'Start', exact: true }).click()
+await page.waitForSelector('text=Brand: Clinic website'); await page.waitForSelector('text=Scout finished: reports/scout-mission.md')
+await check(existsSync(join(data, 'workspaces/altio/projects/clinic-website/reports/scout-mission.md')), '10. the master brain sends Scout on a side mission and moves you to Brand')
 await app.close()
 console.log('PASS')

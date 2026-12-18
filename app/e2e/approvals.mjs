@@ -1,10 +1,13 @@
 // Sprint 5: Allow/Deny card, usage meters, new/resume sessions from the agent panel.
 import { _electron as electron } from 'playwright-core'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const data = mkdtempSync(join(tmpdir(), 'simon-appr-'))
+// Ask before searching, so the Allow/Deny card shows.
+mkdirSync(join(data, 'workspaces/altio/framework'), { recursive: true })
+writeFileSync(join(data, 'workspaces/altio/framework/framework.json'), JSON.stringify({ freeResearch: false }))
 const app = await electron.launch({ args: ['.'], env: { ...process.env, SIMON_DATA: data, SIMON_ENGINE: 'mock' } })
 const page = await app.firstWindow()
 const check = async (ok, msg) => { if (!ok) { console.error('FAIL:', msg); await app.close(); process.exit(1) } console.log('ok  ', msg) }

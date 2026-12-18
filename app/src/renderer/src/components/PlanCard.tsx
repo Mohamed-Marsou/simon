@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { Message } from '@shared/schema'
 import { useAppData } from '../data/AppData'
 import { Icon } from './icons/Icon'
+import { ActionList } from './ActionList'
 import s from './PlanCard.module.scss'
 
 export function PlanCard({ sessionId, message, onChanged, onOpenBoard }: { sessionId: string; message: Message; onChanged: () => void; onOpenBoard: () => void }) {
@@ -32,9 +33,10 @@ export function PlanCard({ sessionId, message, onChanged, onOpenBoard }: { sessi
         ))}
       </div>
       {message.planState === 'pending' && <>
+        {message.actions && <ActionList actions={message.actions} />}
         {crowded && <p className={s.warn}>You already have {projects.length} open projects, above your limit of {workspace.projectLimit}. Starting this one will slow the others.</p>}
         {err && <p className={s.warn}>Could not approve: {err}</p>}
-        <div className={s.actions}><button className={s.primary} onClick={approve} disabled={busy}>Approve plan</button><button onClick={reject} disabled={busy}>Not yet</button></div>
+        <div className={s.actions}><button className={s.primary} onClick={approve} disabled={busy}>{message.actions ? 'Approve and start' : 'Approve plan'}</button><button onClick={reject} disabled={busy}>Not yet</button></div>
       </>}
       {message.planState === 'approved' && <div className={s.actions}><span className={s.ok}><Icon name="check" size={16} /> Approved. The board is ready.</span><button onClick={onOpenBoard}>Open board</button></div>}
       {message.planState === 'rejected' && <p className={s.dim}>Not approved. Tell the master brain what to change and it will write a new plan.</p>}

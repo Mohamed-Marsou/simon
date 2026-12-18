@@ -8,6 +8,8 @@ import type { AgentDef } from '../shared/schema'
 export const FrameworkSchema = z.object({
   maxParallel: z.number().default(3),
   autoStart: z.boolean().default(true),
+  // Agents search the web and save notes in their project folder without asking.
+  freeResearch: z.boolean().default(true),
   briefChars: z.number().default(1500),
   summaryChars: z.number().default(1200),
   // Model per agent id. Empty means the default model. A lighter model uses less of the plan limit.
@@ -43,7 +45,7 @@ const RULES = `- You work for one owner. Be neutral and honest. Do not agree jus
 const readText = (f: string): string => (existsSync(f) ? readFileSync(f, 'utf8').trim() : '')
 const seed = (f: string, text: string): void => { if (!existsSync(f)) writeFileSync(f, text, 'utf8') }
 
-export type LoadedFramework = Framework & { dir: string; rules: string; goals: string; role: (a: AgentDef) => string }
+export type LoadedFramework = Framework & { dir: string; rules: string; goals: string; words: string; role: (a: AgentDef) => string }
 
 export function loadFramework(wsDir: string, agents: AgentDef[]): LoadedFramework {
   const dir = join(wsDir, 'framework')
@@ -52,10 +54,11 @@ export function loadFramework(wsDir: string, agents: AgentDef[]): LoadedFramewor
   seed(json, JSON.stringify(FrameworkSchema.parse({}), null, 2))
   seed(join(dir, 'rules.md'), RULES)
   seed(join(dir, 'goals.md'), '')
+  seed(join(dir, 'words.txt'), '')
   for (const a of agents) seed(join(dir, 'agents', `${a.id}.md`), `${a.role}\n`)
   return {
     ...FrameworkSchema.parse(JSON.parse(readFileSync(json, 'utf8'))),
-    dir, rules: readText(join(dir, 'rules.md')), goals: readText(join(dir, 'goals.md')),
+    dir, rules: readText(join(dir, 'rules.md')), goals: readText(join(dir, 'goals.md')), words: readText(join(dir, 'words.txt')),
     role: (a) => readText(join(dir, 'agents', `${a.id}.md`)) || a.role
   }
 }

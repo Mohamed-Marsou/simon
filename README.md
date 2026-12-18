@@ -73,3 +73,10 @@ Each workspace has a `framework/` folder (Settings, "Open framework folder"):
 - `framework.json`: project types, interview topics, reading lists, model per agent, limits
 
 Each project folder has `brief.md` (short), `brief-full.md`, `plan.md`, `status.md`, `summaries/` and `reports/`. An agent is given the brief, its checklist and the summaries on its reading list. Other files are only listed, and opened when a step needs them. When a stage is finished, the next agent gets a fresh session. At most three agents run at once.
+
+## Live dictation and agent control
+
+- `npm run get-model` downloads two speech models: a large one for a graphics card (about 1.6 GB) and a small fallback. The installer packs only the small one.
+- Words appear while you speak, up to 3 minutes. Settings, "Names dictation should get right", corrects near misses.
+- The master brain can move you to an agent and send others on side missions, after you press Start. Side reports are saved in `reports/`.
+- Agents read only inside Simon's data and save notes only inside their project. `freeResearch: false` in `framework.json` makes them ask before searching or saving.
