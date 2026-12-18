@@ -16,6 +16,8 @@ import { useChat } from './hooks/useChat'
 import { appendText, stepError } from './lib/text'
 import { ProjectTab, TABS, type Tab } from './components/ProjectTabs'
 import { ProjectsPage } from './components/ProjectsPage'
+import { InboxPage } from './components/InboxPage'
+import { useInbox } from './hooks/useInbox'
 import { TextDialog } from './components/TextDialog'
 import { AddStepModal } from './components/AddStepModal'
 import s from './App.module.scss'
@@ -28,7 +30,7 @@ export function App(): JSX.Element {
   const [glow, setGlow] = useState(false)
   const [draft, setDraft] = useState('')
   const [newProject, setNewProject] = useState(false)
-  const { workspace, active: project, createProject, refresh, ready, setActiveId } = useAppData()
+  const { workspace, projects, active: project, createProject, refresh, ready, setActiveId } = useAppData()
   const [tab, setTab] = useState<Tab>('Board')
   const dictation = useDictation((t) => setDraft((d) => appendText(d, t)))
   const voiceOn = dictation.state === 'recording'
@@ -56,6 +58,7 @@ export function App(): JSX.Element {
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
   }, [dictation.toggle])
   const chat = useChat(() => { void refresh() })
+  const inbox = useInbox(chat.approvals, chat.tick)
   const sessionId = view.kind === 'session' ? view.id : null
   const send = async () => {
     const text = draft.trim()
@@ -88,13 +91,14 @@ export function App(): JSX.Element {
       </header>
       <div className={s.body}>
         <LeftNav open={navOpen} onToggle={() => setNavOpen(!navOpen)} onAddAgent={() => setAdding(true)} active={active}
-          onNewProject={() => setNewProject(true)}
+          onNewProject={() => setNewProject(true)} inboxCount={inbox.length}
           page={view.kind === 'page' ? view.page : view.kind === 'board' ? 'Home' : ''} onPage={(page) => { setView({ kind: 'page', page }); setPanelOpen(false) }}
           onAgent={(n) => { setPanelAgent(n); setPanelOpen(true) }} onHome={() => { setView({ kind: 'board' }); setPanelOpen(false) }} />
         <main className={s.main}>
           <div className={`${s.glow} ${glow ? s.glowOn : ''}`} />
           {view.kind === 'page' ? (
             view.page === 'Projects' ? <ProjectsPage onNew={() => setNewProject(true)} onOpen={(id) => { setActiveId(id); setTab('Board'); setView({ kind: 'board' }) }} />
+              : view.page === 'Inbox' ? <InboxPage items={inbox} onOpen={(i) => { if (i.projectId) { setActiveId(i.projectId); setTab('Board'); setView({ kind: 'board' }) } else if (i.sessionId) { setView({ kind: 'session', id: i.sessionId, agentId: i.agentId ?? 'master' }) } }} />
               : <div className={s.head}><h1>{view.page}</h1><span>Not built yet.</span></div>
           ) : view.kind === 'board' ? <>
             <div className={s.head}><h1>{project?.name ?? workspace.name}</h1>
@@ -117,7 +121,7 @@ export function App(): JSX.Element {
       <AgentPanel agentId={panelAgent} open={panelOpen} left={navW} onClose={closePanel}
         onOpenSession={(id) => { setView({ kind: 'session', id, agentId: panelAgent }); setPanelOpen(false) }}
         onNewSession={async (agentId) => { const x = await window.simon.sessions.create(agentId, project?.id ?? null); await refresh(); setView({ kind: 'session', id: x.id, agentId }); setPanelOpen(false) }} />
-      {newProject && <NewProjectModal onClose={() => setNewProject(false)} onCreate={async (n) => { await createProject(n); setNewProject(false); setView({ kind: 'board' }) }} />}
+      {newProject && <NewProjectModal open={projects.length} limit={workspace.projectLimit} onClose={() => setNewProject(false)} onCreate={async (n) => { await createProject(n); setNewProject(false); setView({ kind: 'board' }) }} />}
       {notice && <div className={s.notice} role="status">{notice}</div>}
       {ask && <TextDialog title={ask.action === 'skip' ? `Skip ${ask.stepId}` : `Revise ${ask.stepId}`} hint={ask.action === 'skip' ? 'A skip needs a reason. It is kept in the history.' : 'What should change? The agent sees this note.'} placeholder={ask.action === 'skip' ? 'Reason' : 'Note'} confirm={ask.action === 'skip' ? 'Skip step' : 'Save note'}
         onClose={() => setAsk(null)} onSubmit={(t) => { void runStep(ask.stepId, ask.action, t); setAsk(null) }} />}

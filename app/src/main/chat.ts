@@ -4,6 +4,7 @@ import { newId, type DataStore } from './store'
 import { approvalTitle, describeTool, type Engine } from './engine'
 import { buildSystemPrompt, toolsFor } from './prompts'
 import { extractPlan } from './plan'
+import { isStatusQuestion, statusAnswer } from './status'
 
 export type ChatEvent =
   | { type: 'start'; sessionId: string }
@@ -82,6 +83,19 @@ export class ChatService {
     return next
   }
 
+  // Things waiting on the owner that live in session files.
+  inbox(): { kind: 'plan' | 'memory'; sessionId: string; agentId: string; title: string; detail: string }[] {
+    const limit = this.store.workspace().memoryLimit
+    const items: ReturnType<ChatService['inbox']> = []
+    for (const s of this.store.listSessions()) {
+      const full = this.store.getSession(s.id)!
+      const plan = full.messages.find((m) => m.planState === 'pending')?.plan
+      if (plan) items.push({ kind: 'plan', sessionId: s.id, agentId: s.agentId, title: `Plan waiting: ${plan.projectName}`, detail: s.title })
+      if (s.memoryPct >= limit) items.push({ kind: 'memory', sessionId: s.id, agentId: s.agentId, title: `Memory ${s.memoryPct}% full`, detail: s.title })
+    }
+    return items
+  }
+
   approvals(): PendingApproval[] { return [...this.pending.values()].map((p) => p.info) }
 
   respond(id: string, allow: boolean): void {
@@ -116,6 +130,12 @@ export class ChatService {
       const s = this.store.getSession(sessionId)!
       s.title = clean.length > 44 ? `${clean.slice(0, 44)}…` : clean
       this.store.saveSession(s)
+    }
+
+    if (isStatusQuestion(clean)) {
+      this.store.addMessage(sessionId, { role: 'assistant', text: statusAnswer(ws, this.store.listProjects(), session.projectId), chip: 'From your files' })
+      this.emit({ type: 'done', sessionId })
+      return
     }
 
     const ctl = new AbortController()

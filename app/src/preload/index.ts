@@ -31,6 +31,7 @@ const api = {
     approvePlan: (sessionId: string, messageId: string): Promise<{ ok: boolean; project?: Project; error?: string }> => ipcRenderer.invoke('plan:approve', sessionId, messageId),
     rejectPlan: (sessionId: string, messageId: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('plan:reject', sessionId, messageId),
     fresh: (sessionId: string): Promise<{ ok: boolean; session?: Session; error?: string }> => ipcRenderer.invoke('session:fresh', sessionId),
+    inbox: (): Promise<{ kind: 'plan' | 'memory'; sessionId: string; agentId: string; title: string; detail: string }[]> => ipcRenderer.invoke('inbox:list'),
     approvals: (): Promise<PendingApproval[]> => ipcRenderer.invoke('approval:list'),
     respond: (id: string, allow: boolean): Promise<void> => ipcRenderer.invoke('approval:respond', id, allow),
     limits: (): Promise<Record<string, { utilization: number; resetsAt?: number }>> => ipcRenderer.invoke('limits:get'),
