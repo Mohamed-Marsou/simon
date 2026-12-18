@@ -16,7 +16,8 @@ export async function start(data) {
   const makePlan = async () => {
     await say("I'm making a website for a clinic"); await page.waitForSelector('text=Who books appointments today')
     await say('Reception books by phone'); await page.getByRole('button', { name: 'Approve plan' }).click()
-    await page.getByRole('button', { name: 'Open board' }).click(); await page.waitForSelector('h1:has-text("Clinic website")')
+    await page.waitForSelector('text=Mock reply to: Start your first open step')
+    await page.getByRole('button', { name: 'Home' }).click(); await page.waitForSelector('h1:has-text("Clinic website")')
   }
   return { app, page, check, say, makePlan }
 }

@@ -1,8 +1,8 @@
-import { mkdirSync } from 'node:fs'
-import type { Session, Message, Project } from '../shared/schema'
+import { existsSync, mkdirSync } from 'node:fs'
+import type { AgentDef, Session, Message, Project, StepActionName } from '../shared/schema'
 import { newId, type DataStore } from './store'
 import { approvalTitle, describeTool, type Engine } from './engine'
-import { buildSystemPrompt, toolsFor } from './prompts'
+import { buildSystemPrompt, toolsFor, splitHandoff, HANDOFF_PROMPT, KICKOFF, type PromptInput } from './prompts'
 import { extractPlan } from './plan'
 import { isStatusQuestion, statusAnswer } from './status'
 
@@ -15,6 +15,7 @@ export type ChatEvent =
   | { type: 'approval'; approval: PendingApproval }
   | { type: 'approval-closed'; id: string }
   | { type: 'limits' }
+  | { type: 'handover'; sessionId: string | null; agentId: string | null; projectId: string; text: string }
 
 const CONTEXT_WINDOW = 200_000
 
@@ -62,6 +63,7 @@ export class ChatService {
     const ws = this.store.workspace()
     const agent = ws.agents.find((a) => a.id === s.agentId)!
     const project = s.projectId ? this.store.getProject(s.projectId) : null
+    const model = this.store.framework().models[agent.id]
     let note = ''
     const ctl = new AbortController()
     this.running.set(sessionId, ctl)
@@ -69,7 +71,7 @@ export class ChatService {
       await this.engine.run({
         prompt: 'Write a handoff note for your next session: what was decided, what is open, and the next action. Under 150 words. Only the note.',
         systemPrompt: `You are ${agent.name}.`, cwd: project ? this.store.projectDir(project.id) : this.store.root,
-        resume: s.sdkSessionId, tools: [], signal: ctl.signal, askPermission: async () => false,
+        model, resume: s.sdkSessionId, tools: [], signal: ctl.signal, askPermission: async () => false,
         onEvent: (e) => { if (e.type === 'text') note += e.text }
       })
     } finally {
@@ -81,6 +83,75 @@ export class ChatService {
     next.messages.push({ id: newId(), role: 'tool', text: `Note from the last session: ${note.trim()}`, ts: new Date().toISOString() })
     this.store.saveSession(next)
     return next
+  }
+
+  // Confirming the last step of a stage passes the work to the next agent.
+  stepAction(projectId: string, stepId: string, action: StepActionName, text?: string): Project {
+    const before = new Set(this.summarised(projectId))
+    const project = this.store.stepAction(projectId, stepId, action, text)
+    const finished = this.summarised(projectId).find((id) => !before.has(id))
+    if (finished) void this.handover(projectId, finished)
+    return project
+  }
+
+  private summarised(projectId: string): string[] {
+    return this.store.workspace().agents.map((a) => a.id).filter((id) => existsSync(this.store.summaryPath(projectId, id)))
+  }
+
+  // The finished agent writes a short summary and a full report; then the next agent gets a fresh session.
+  async handover(projectId: string, fromAgentId: string | null): Promise<void> {
+    if (fromAgentId) await this.writeHandoff(projectId, fromAgentId)
+    const project = this.store.getProject(projectId)
+    if (!project) return
+    const done = new Set(this.summarised(projectId))
+    const next = this.store.workspace().agents.find((a) => !done.has(a.id) && project.checklists[a.id]?.some((s) => s.state === 'todo'))
+    if (!next) {
+      this.emit({ type: 'handover', sessionId: null, agentId: null, projectId, text: `${project.name}: every stage is finished.` })
+      return
+    }
+    const session = this.store.createSession(next.id, projectId, `${next.name}: ${project.name}`)
+    this.emit({ type: 'handover', sessionId: session.id, agentId: next.id, projectId, text: `Now with ${next.name}.` })
+    if (!this.store.framework().autoStart) return
+    try { await this.send(session.id, KICKOFF) } catch (e) { this.emit({ type: 'error', sessionId: session.id, error: (e as Error).message }) }
+  }
+
+  private async writeHandoff(projectId: string, agentId: string): Promise<void> {
+    const last = this.store.listSessions({ agentId, projectId }).find((s) => s.sdkSessionId)
+    if (!last || this.running.has(last.id)) return // keep the checklist summary
+    let text = ''
+    const ctl = new AbortController()
+    this.running.set(last.id, ctl)
+    try {
+      await this.engine.run({
+        prompt: HANDOFF_PROMPT, systemPrompt: `You are the ${agentId} agent.`, cwd: this.store.projectDir(projectId),
+        model: this.store.framework().models[agentId], resume: this.store.getSession(last.id)!.sdkSessionId, tools: [], signal: ctl.signal,
+        askPermission: async () => false, onEvent: (e) => { if (e.type === 'text') text += e.text }
+      })
+      const { summary, report } = splitHandoff(text)
+      this.store.writeAgentHandoff(projectId, agentId, summary, report)
+    } catch (e) {
+      this.emit({ type: 'error', sessionId: last.id, error: (e as Error).message })
+    } finally {
+      this.running.delete(last.id)
+    }
+  }
+
+  // What goes into an agent's instructions: short files are pasted, long ones are only listed.
+  private promptFor(agent: AgentDef, project: Project | null, note?: string): PromptInput {
+    const fw = this.store.framework()
+    const cap = (t: string, n: number, path: string): string => (t.length > n ? `${t.slice(0, n)}… (more in ${path})` : t)
+    const input: PromptInput = { workspace: this.store.workspace(), agent, project, projects: this.store.listProjects(), rules: fw.rules, role: fw.role(agent), note }
+    const master = agent.id === 'master'
+    if (master) Object.assign(input, { goals: fw.goals, interview: fw.interview, projectTypes: fw.projectTypes })
+    else input.reportSections = fw.reportSections
+    if (!project) return input
+    const docs = this.store.listDocs(project.id)
+    const reads = (fw.reads[agent.id] ?? []).map((id) => `summaries/${id}.md`)
+    input.brief = cap(this.store.readDoc(project.id, 'brief.md'), fw.briefChars, 'brief.md')
+    if (master) input.status = this.store.readDoc(project.id, 'status.md')
+    input.summaries = reads.filter((d) => docs.includes(d)).map((d) => cap(this.store.readDoc(project.id, d), fw.summaryChars, d)).join('\n\n')
+    input.files = docs.filter((d) => d === 'brief-full.md' || d === 'notes.md' || d.startsWith('reports/') || (d.startsWith('summaries/') && !reads.includes(d)))
+    return input
   }
 
   // Things waiting on the owner that live in session files.
@@ -125,6 +196,9 @@ export class ChatService {
     if (!agent) throw new Error('AGENT_NOT_FOUND')
     const project = session.projectId ? this.store.getProject(session.projectId) : null
 
+    const fw = this.store.framework()
+    if (!isStatusQuestion(clean) && this.running.size >= fw.maxParallel) throw new Error('TOO_MANY_RUNNING')
+
     this.store.addMessage(sessionId, { role: 'user', text: clean })
     if (session.messages.length === 0) {
       const s = this.store.getSession(sessionId)!
@@ -149,7 +223,8 @@ export class ChatService {
     try {
       await this.engine.run({
         prompt: clean,
-        systemPrompt: buildSystemPrompt({ workspace: ws, agent, project, plan: project ? this.store.readPlan(project.id) : '', projects: this.store.listProjects(), handoffs: project ? this.store.readHandoffs(project.id) : '', note: session.handoffNote }),
+        systemPrompt: buildSystemPrompt(this.promptFor(agent, project, session.handoffNote)),
+        model: fw.models[agent.id],
         cwd,
         resume: session.sdkSessionId,
         tools: toolsFor(agent),

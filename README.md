@@ -62,3 +62,14 @@ The installer is not code signed, so Windows SmartScreen will warn the first tim
 ## Workflow
 
 Work is split into 12 sprints. Each sprint is pushed to its own branch (`sprint-N`) and then merged into `main`.
+
+## Framework and project files
+
+Each workspace has a `framework/` folder (Settings, "Open framework folder"):
+
+- `rules.md`: rules every agent follows
+- `agents/<agent>.md`: each agent's own instructions
+- `goals.md`: long-term goals, read by the master brain only
+- `framework.json`: project types, interview topics, reading lists, model per agent, limits
+
+Each project folder has `brief.md` (short), `brief-full.md`, `plan.md`, `status.md`, `summaries/` and `reports/`. An agent is given the brief, its checklist and the summaries on its reading list. Other files are only listed, and opened when a step needs them. When a stage is finished, the next agent gets a fresh session. At most three agents run at once.

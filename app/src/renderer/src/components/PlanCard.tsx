@@ -24,6 +24,7 @@ export function PlanCard({ sessionId, message, onChanged, onOpenBoard }: { sessi
       <div className={s.head}><span className={s.ic}><Icon name="master" size={18} /></span>
         <div><h4>{plan.projectName}</h4><small>{total} steps across {Object.keys(plan.checklists).length} agents</small></div></div>
       {plan.summary && <p className={s.sum}>{plan.summary}</p>}
+      {plan.brief && <p className={s.sum}><b>Brief: </b>{plan.brief}</p>}
       <div className={s.cols}>
         {workspace.agents.filter((a) => plan.checklists[a.id]).map((a) => (
           <div key={a.id} className={s.col}><b><Icon agent={a.icon} size={14} /> {a.name}</b>
