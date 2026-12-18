@@ -194,6 +194,17 @@ export class DataStore {
     writeJson(join(this.root, 'limits.json'), { ...this.getLimits(), [kind]: v })
   }
 
+  // ---- notes
+  readNotes(projectId: string): string {
+    const f = join(this.projectDir(projectId), 'notes.md')
+    return existsSync(f) ? readFileSync(f, 'utf8') : ''
+  }
+
+  saveNotes(projectId: string, text: string): void {
+    if (!this.getProject(projectId)) throw new Error('PROJECT_NOT_FOUND')
+    writeFileSync(join(this.projectDir(projectId), 'notes.md'), text, 'utf8')
+  }
+
   // ---- sessions
   listSessions(filter: { agentId?: string; projectId?: string | null } = {}): SessionSummary[] {
     const dir = join(this.wsDir, 'sessions')

@@ -14,11 +14,13 @@ import { Icon } from './components/icons/Icon'
 import { useDictation } from './hooks/useDictation'
 import { useChat } from './hooks/useChat'
 import { appendText, stepError } from './lib/text'
+import { ProjectTab, TABS, type Tab } from './components/ProjectTabs'
+import { ProjectsPage } from './components/ProjectsPage'
 import { TextDialog } from './components/TextDialog'
 import { AddStepModal } from './components/AddStepModal'
 import s from './App.module.scss'
 
-type View = { kind: 'board' } | { kind: 'session'; id: string; agentId: string }
+type View = { kind: 'board' } | { kind: 'page'; page: string } | { kind: 'session'; id: string; agentId: string }
 
 export function App(): JSX.Element {
   const [navOpen, setNavOpen] = useState(true)
@@ -26,7 +28,8 @@ export function App(): JSX.Element {
   const [glow, setGlow] = useState(false)
   const [draft, setDraft] = useState('')
   const [newProject, setNewProject] = useState(false)
-  const { workspace, active: project, createProject, refresh, ready } = useAppData()
+  const { workspace, active: project, createProject, refresh, ready, setActiveId } = useAppData()
+  const [tab, setTab] = useState<Tab>('Board')
   const dictation = useDictation((t) => setDraft((d) => appendText(d, t)))
   const voiceOn = dictation.state === 'recording'
   const [adding, setAdding] = useState(false)
@@ -86,18 +89,23 @@ export function App(): JSX.Element {
       <div className={s.body}>
         <LeftNav open={navOpen} onToggle={() => setNavOpen(!navOpen)} onAddAgent={() => setAdding(true)} active={active}
           onNewProject={() => setNewProject(true)}
+          page={view.kind === 'page' ? view.page : view.kind === 'board' ? 'Home' : ''} onPage={(page) => { setView({ kind: 'page', page }); setPanelOpen(false) }}
           onAgent={(n) => { setPanelAgent(n); setPanelOpen(true) }} onHome={() => { setView({ kind: 'board' }); setPanelOpen(false) }} />
         <main className={s.main}>
           <div className={`${s.glow} ${glow ? s.glowOn : ''}`} />
-          {view.kind === 'board' ? <>
+          {view.kind === 'page' ? (
+            view.page === 'Projects' ? <ProjectsPage onNew={() => setNewProject(true)} onOpen={(id) => { setActiveId(id); setTab('Board'); setView({ kind: 'board' }) }} />
+              : <div className={s.head}><h1>{view.page}</h1><span>Not built yet.</span></div>
+          ) : view.kind === 'board' ? <>
             <div className={s.head}><h1>{project?.name ?? workspace.name}</h1>
               {project?.hasPlan && <span>{board.progress.pct}% · {board.progress.done} of {board.progress.total - board.progress.skipped} steps · stage {board.progress.stage} of {board.progress.stages}</span>}
               <div className={s.btns}>
                 <button className={`${s.ghost} ${hideDone ? s.on : ''}`} title={hideDone ? 'Show finished steps' : 'Hide finished steps'} aria-label="Filter" aria-pressed={hideDone} onClick={() => setHideDone(!hideDone)}><Icon name="filter" size={17} /></button>
                 <button className={s.add} title="Add step" aria-label="Add step" disabled={!project} onClick={() => setAddingStep(true)}><Icon name="plus" size={20} stroke={2.8} /></button>
               </div></div>
-            <div className={s.tabs}>{['Board', 'Timeline', 'Sessions', 'Notes'].map((t, i) => <span key={t} className={i === 0 ? s.tabOn : ''}>{t}</span>)}</div>
+            <div className={s.tabs} role="tablist">{TABS.map((t) => <button key={t} role="tab" aria-selected={t === tab} className={t === tab ? s.tabOn : ''} onClick={() => setTab(t)}>{t}</button>)}</div>
             {!ready ? null : !project ? <EmptyState kind="no-project" onNew={() => setNewProject(true)} />
+              : tab !== 'Board' ? <ProjectTab tab={tab} projectId={project.id} onOpenSession={(id, agentId) => setView({ kind: 'session', id, agentId })} />
               : !project.hasPlan ? <EmptyState kind="no-plan" onNew={() => setNewProject(true)} />
               : <Board columns={board.columns} hideDone={hideDone} onStep={(id, action) => { if (action === 'skip' || action === 'revise') setAsk({ stepId: id, action }); else void runStep(id, action) }} />}
           </> : <SessionView sessionId={view.id} version={chat.tick} streaming={chat.streams[view.id] ?? null} onFresh={async () => { const r = await window.simon.chat.fresh(view.id); if (r.ok && r.session) { await refresh(); setView({ kind: 'session', id: r.session.id, agentId: r.session.agentId }) } else setNotice('Could not write the handoff note.') }} onBack={() => setView({ kind: 'board' })} />}
