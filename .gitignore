@@ -1,0 +1,11 @@
+# Private working material, never pushed
+design/
+planning/
+
+# App
+node_modules
+out
+dist
+data
+.env*
+*.log
