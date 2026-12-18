@@ -1,0 +1,75 @@
+import { z } from 'zod'
+
+export const AgentSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  icon: z.string(),
+  prefix: z.string(), // step id prefix, e.g. SK
+  role: z.string()
+})
+export type AgentDef = z.infer<typeof AgentSchema>
+
+export const WorkspaceSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  voiceId: z.string(),
+  accent: z.string().default('#5b9dff'),
+  projectLimit: z.number().default(5),
+  agents: z.array(AgentSchema)
+})
+export type Workspace = z.infer<typeof WorkspaceSchema>
+
+export const StepSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  required: z.boolean().default(true),
+  state: z.enum(['todo', 'done', 'skipped']).default('todo'),
+  note: z.string().optional(),
+  skipReason: z.string().optional(),
+  doneAt: z.string().optional()
+})
+export type Step = z.infer<typeof StepSchema>
+
+export const ProjectSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  createdAt: z.string(),
+  hasPlan: z.boolean().default(false),
+  checklists: z.record(z.array(StepSchema)).default({})
+})
+export type Project = z.infer<typeof ProjectSchema>
+
+// What the master brain proposes at the end of the interview.
+export const PlanProposalSchema = z.object({
+  projectName: z.string().min(1),
+  summary: z.string().default(''),
+  checklists: z.record(z.array(z.object({ title: z.string().min(1), required: z.boolean().default(true) }))).default({})
+})
+export type PlanProposal = z.infer<typeof PlanProposalSchema>
+
+export const MessageSchema = z.object({
+  id: z.string(),
+  role: z.enum(['user', 'assistant', 'tool']),
+  text: z.string(),
+  ts: z.string(),
+  chip: z.string().optional(),
+  plan: PlanProposalSchema.optional(),
+  planState: z.enum(['pending', 'approved', 'rejected']).optional()
+})
+export type Message = z.infer<typeof MessageSchema>
+
+export const SessionSchema = z.object({
+  id: z.string(),
+  workspaceId: z.string(),
+  agentId: z.string(),
+  projectId: z.string().nullable(),
+  title: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  sdkSessionId: z.string().optional(),
+  tokens: z.object({ input: z.number().default(0), output: z.number().default(0) }).default({ input: 0, output: 0 }),
+  memoryPct: z.number().default(0),
+  messages: z.array(MessageSchema).default([])
+})
+export type Session = z.infer<typeof SessionSchema>
+export type SessionSummary = Omit<Session, 'messages'> & { messageCount: number }

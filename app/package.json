@@ -12,7 +12,8 @@
     "test": "vitest run",
     "get-model": "node scripts/get-model.mjs",
     "test:stt": "node scripts/stt-smoke.mjs",
-    "e2e": "node e2e/dictation.mjs"
+    "e2e": "node e2e/dictation.mjs",
+    "e2e:data": "node e2e/data.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

@@ -1,40 +1,46 @@
 import { useEffect } from 'react'
-import { agents, ROLES, sessionsFor } from '../data/sample'
+import { useAppData } from '../data/AppData'
 import { Icon } from './icons/Icon'
+import { when } from '../lib/text'
 import s from './AgentPanel.module.scss'
 
-export function AgentPanel({ agent, open, left, onClose, onOpenSession }: {
-  agent: string; open: boolean; left: number; onClose: () => void; onOpenSession: (agent: string, id: string, title: string) => void
+export function AgentPanel({ agentId, open, left, onClose, onOpenSession, onNewSession }: {
+  agentId: string; open: boolean; left: number; onClose: () => void
+  onOpenSession: (sessionId: string) => void; onNewSession: (agentId: string) => void
 }) {
+  const { workspace, sessions, active } = useAppData()
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
   }, [onClose])
-  const master = agent === 'Master brain'
-  const meta = agents.find((a) => a.name === agent)
-  const sessions = sessionsFor(agent)
+  const agent = workspace.agents.find((a) => a.id === agentId)
+  const master = agentId === 'master'
+  const mine = sessions.filter((x) => x.agentId === agentId)
+  const tokens = mine.reduce((n, x) => n + x.tokens.input + x.tokens.output, 0)
+  const steps = active?.checklists[agentId]
   return (
     <div className={s.clip} style={{ left }}>
       <div className={`${s.scrim} ${open ? s.scrimOn : ''}`} onMouseDown={onClose} />
-      <aside className={`${s.panel} ${open ? s.open : ''} ${master ? s.master : ''}`} aria-hidden={!open}>
+      <aside className={`${s.panel} ${open ? s.open : ''} ${master ? s.master : ''}`} aria-hidden={!open} aria-label={`${agent?.name ?? ''} panel`}>
         <div className={s.head}>
-          <span className={s.tile}>{master ? <Icon name="master" size={26} /> : <Icon agent={meta?.icon} size={24} />}</span>
-          <div><h3>{agent}</h3><small>{master ? 'Altio workspace' : meta?.count ? `${meta.count} steps` : ''}</small></div>
+          <span className={s.tile}>{master ? <Icon name="master" size={26} /> : <Icon agent={agent?.icon} size={24} />}</span>
+          <div><h3>{agent?.name}</h3><small>{master ? `${workspace.name} workspace` : steps ? `${steps.filter((x) => x.state === 'done').length}/${steps.length} steps` : 'No steps yet'}</small></div>
           <button className={s.x} onClick={onClose} aria-label="Close panel"><Icon name="back" size={18} /></button>
         </div>
-        <p className={s.role}>{ROLES[agent]}</p>
+        <p className={s.role}>{agent?.role}</p>
         <div className={s.stats}>
-          <div><small>Sessions</small><b>{sessions.length}</b></div>
-          <div><small>Hours</small><b>{master ? '2.5' : '4.5'}</b></div>
-          <div><small>Tokens</small><b>181k</b></div>
+          <div><small>Sessions</small><b>{mine.length}</b></div>
+          <div><small>Steps</small><b>{steps?.length ?? 0}</b></div>
+          <div><small>Tokens</small><b>{tokens >= 1000 ? `${Math.round(tokens / 1000)}k` : tokens}</b></div>
         </div>
-        <div className={s.sh}><span>SESSIONS</span><button><Icon name="plus" size={14} /> New session</button></div>
+        <div className={s.sh}><span>SESSIONS</span><button onClick={() => onNewSession(agentId)}><Icon name="plus" size={14} /> New session</button></div>
         <div className={s.list}>
-          {sessions.map((x) => (
-            <button key={x.id} className={s.session} onClick={() => onOpenSession(agent, x.id, x.title)}>
-              <div className={s.row}><b>{x.title}</b>{x.live && <em>Live</em>}</div>
-              <div className={s.row}><small>{x.when} · {x.tokens} tokens</small><small>Memory {x.memory}%</small></div>
-              <div className={s.meter}><i className={x.memory > 60 ? s.hot : ''} style={{ width: `${x.memory}%` }} /></div>
+          {mine.length === 0 && <p className={s.role}>No sessions yet. Start one to work with {agent?.name}.</p>}
+          {mine.map((x, i) => (
+            <button key={x.id} className={s.session} onClick={() => onOpenSession(x.id)}>
+              <div className={s.row}><b>{x.title}</b>{i === 0 && <em>Latest</em>}</div>
+              <div className={s.row}><small>{when(x.updatedAt)} · {x.messageCount} messages</small><small>Memory {x.memoryPct}%</small></div>
+              <div className={s.meter}><i className={x.memoryPct > 60 ? s.hot : ''} style={{ width: `${x.memoryPct}%` }} /></div>
             </button>
           ))}
         </div>

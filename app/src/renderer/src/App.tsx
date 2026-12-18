@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { LeftNav } from './components/LeftNav'
 import { RightRail } from './components/RightRail'
 import { Board } from './components/Board'
@@ -6,23 +6,28 @@ import { CommandBar } from './components/CommandBar'
 import { AddAgentModal } from './components/AddAgentModal'
 import { AgentPanel } from './components/AgentPanel'
 import { SessionView } from './components/SessionView'
+import { EmptyState } from './components/EmptyState'
+import { NewProjectModal } from './components/NewProjectModal'
+import { useAppData } from './data/AppData'
+import { deriveBoard } from './lib/board'
 import { Icon } from './components/icons/Icon'
 import { useDictation } from './hooks/useDictation'
 import { appendText } from './lib/text'
 import s from './App.module.scss'
 
-type View = { kind: 'board' } | { kind: 'session'; agent: string; title: string }
+type View = { kind: 'board' } | { kind: 'session'; id: string; agentId: string }
 
 export function App(): JSX.Element {
   const [navOpen, setNavOpen] = useState(true)
   const [railWide, setRailWide] = useState(false)
   const [glow, setGlow] = useState(false)
   const [draft, setDraft] = useState('')
-  const [sent, setSent] = useState<string[]>([])
+  const [newProject, setNewProject] = useState(false)
+  const { workspace, active: project, createProject, refresh, ready } = useAppData()
   const dictation = useDictation((t) => setDraft((d) => appendText(d, t)))
   const voiceOn = dictation.state === 'recording'
   const [adding, setAdding] = useState(false)
-  const [panelAgent, setPanelAgent] = useState('Master brain')
+  const [panelAgent, setPanelAgent] = useState('master')
   const [panelOpen, setPanelOpen] = useState(false)
   const [view, setView] = useState<View>({ kind: 'board' })
 
@@ -33,11 +38,13 @@ export function App(): JSX.Element {
     }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
   }, [dictation.toggle])
-  const send = () => { const t = draft.trim(); if (!t) return; setSent((x) => [...x, t]); setDraft('') }
+  const send = () => { if (!draft.trim()) return; setDraft('') } // wired to the engine in the next sprint
+  const board = useMemo(() => deriveBoard(project, workspace.agents), [project, workspace.agents])
+  const [version] = useState(0)
   const closePanel = useCallback(() => setPanelOpen(false), [])
   const navW = navOpen ? 244 : 64
   const railW = railWide ? 520 : 300
-  const active = view.kind === 'session' ? view.agent : panelOpen ? panelAgent : null
+  const active = view.kind === 'session' ? view.agentId : panelOpen ? panelAgent : null
 
   return (
     <div className={s.app}>
@@ -53,25 +60,31 @@ export function App(): JSX.Element {
       </header>
       <div className={s.body}>
         <LeftNav open={navOpen} onToggle={() => setNavOpen(!navOpen)} onAddAgent={() => setAdding(true)} active={active}
+          onNewProject={() => setNewProject(true)}
           onAgent={(n) => { setPanelAgent(n); setPanelOpen(true) }} onHome={() => { setView({ kind: 'board' }); setPanelOpen(false) }} />
         <main className={s.main}>
           <div className={`${s.glow} ${glow ? s.glowOn : ''}`} />
           {view.kind === 'board' ? <>
-            <div className={s.head}><h1>Clinic website</h1><span>15% · 17 of 111 steps · stage 2 of 8</span>
+            <div className={s.head}><h1>{project?.name ?? workspace.name}</h1>
+              {project?.hasPlan && <span>{board.progress.pct}% · {board.progress.done} of {board.progress.total - board.progress.skipped} steps · stage {board.progress.stage} of {board.progress.stages}</span>}
               <div className={s.btns}>
                 <button className={s.ghost} title="Filter" aria-label="Filter"><Icon name="filter" size={17} /></button>
                 <button className={s.add} title="Add step" aria-label="Add step"><Icon name="plus" size={20} stroke={2.8} /></button>
               </div></div>
             <div className={s.tabs}>{['Board', 'Timeline', 'Sessions', 'Notes'].map((t, i) => <span key={t} className={i === 0 ? s.tabOn : ''}>{t}</span>)}</div>
-            <Board />
-          </> : <SessionView agent={view.agent} title={view.title} sent={sent} onBack={() => setView({ kind: 'board' })} />}
+            {!ready ? null : !project ? <EmptyState kind="no-project" onNew={() => setNewProject(true)} />
+              : !project.hasPlan ? <EmptyState kind="no-plan" onNew={() => setNewProject(true)} />
+              : <Board columns={board.columns} />}
+          </> : <SessionView sessionId={view.id} version={version} onBack={() => setView({ kind: 'board' })} />}
           <CommandBar onHover={setGlow} draft={draft} onDraft={setDraft} onSend={send} voice={dictation.state} seconds={dictation.seconds} error={dictation.error} onVoice={dictation.toggle}
-            placeholder={view.kind === 'session' ? `Reply to ${view.agent}` : 'Ask, or tell the master brain what to do'} />
+            placeholder={view.kind === 'session' ? 'Reply' : 'Ask, or tell the master brain what to do'} />
         </main>
-        <RightRail expanded={railWide} onToggle={() => setRailWide(!railWide)} />
+        <RightRail expanded={railWide} onToggle={() => setRailWide(!railWide)} approval={null} onApproval={() => undefined} />
       </div>
-      <AgentPanel agent={panelAgent} open={panelOpen} left={navW} onClose={closePanel}
-        onOpenSession={(agent, _id, title) => { setView({ kind: 'session', agent, title }); setPanelOpen(false) }} />
+      <AgentPanel agentId={panelAgent} open={panelOpen} left={navW} onClose={closePanel}
+        onOpenSession={(id) => { setView({ kind: 'session', id, agentId: panelAgent }); setPanelOpen(false) }}
+        onNewSession={async (agentId) => { const x = await window.simon.sessions.create(agentId, project?.id ?? null); await refresh(); setView({ kind: 'session', id: x.id, agentId }); setPanelOpen(false) }} />
+      {newProject && <NewProjectModal onClose={() => setNewProject(false)} onCreate={async (n) => { await createProject(n); setNewProject(false); setView({ kind: 'board' }) }} />}
       {adding && <AddAgentModal onClose={() => setAdding(false)} />}
     </div>
   )

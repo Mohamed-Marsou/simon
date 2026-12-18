@@ -6,7 +6,7 @@ planning/
 node_modules
 out
 dist
-data
+/app/data/
 .env*
 *.log
 
