@@ -36,6 +36,7 @@ if (expected) {
 }
 await page.screenshot({ path: process.env.SHOT ?? 'e2e-dictation.png' })
 await input.press('Enter')
+await page.waitForFunction(() => document.querySelector('textarea[aria-label="Message"]').value === '', null, { timeout: 30000 }).catch(() => undefined)
 const cleared = await input.inputValue()
 if (cleared !== '') await fail('Enter did not clear the text box')
 console.log('Enter sent and cleared the box. PASS')

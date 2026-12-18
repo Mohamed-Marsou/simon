@@ -3,10 +3,11 @@ import { spawnSync } from 'node:child_process'
 
 const wav = process.argv[2]
 const tests = ['data', 'chat', 'approvals', 'plan', 'steps', 'handoff', 'pages', 'status', 'settings', 'clinic']
+tests.push('composer')
 if (wav) tests.push('dictation', 'missing-model')
 let failed = 0
 for (const t of tests) {
-  const needsWav = t === 'dictation' || t === 'missing-model'
+  const needsWav = wav && (t === 'dictation' || t === 'missing-model' || t === 'composer')
   const r = spawnSync(process.execPath, [`e2e/${t}.mjs`, ...(needsWav ? [wav] : [])], { encoding: 'utf8', timeout: 180000 })
   console.log(`${r.status === 0 ? 'PASS' : 'FAIL'}  ${t}`)
   if (r.status !== 0) { failed++; console.log((r.stdout + r.stderr).split('\n').slice(-12).join('\n')) }

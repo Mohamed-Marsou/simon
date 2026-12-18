@@ -1,5 +1,5 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync, existsSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync, existsSync, rmSync, copyFileSync } from 'node:fs'
+import { basename, extname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { ProjectSchema, SessionSchema, SettingsSchema, WorkspaceSchema } from '../shared/schema'
 import type { Settings, ProjectEvent, StepActionName, Message, PlanProposal, Project, Session, SessionSummary, Step, Workspace } from '../shared/schema'
@@ -183,6 +183,29 @@ export class DataStore {
   readWords(): string { return this.framework().words }
   saveWords(text: string): void { writeFileSync(join(this.framework().dir, 'words.txt'), text, 'utf8') }
   wordList(): string[] { return this.readWords().split(/[\s,;]+/).filter(Boolean) }
+
+  // ---- tokens per day, for Analytics
+  usage(): Record<string, number> {
+    const f = join(this.wsDir, 'usage.json')
+    return existsSync(f) ? (readJson(f) as Record<string, number>) : {}
+  }
+
+  addUsage(tokens: number, day = new Date().toLocaleDateString('en-CA')): void {
+    const all = this.usage()
+    writeJson(join(this.wsDir, 'usage.json'), { ...all, [day]: (all[day] ?? 0) + tokens })
+  }
+
+  // ---- a file the owner adds to a message is copied where agents may read it
+  attach(projectId: string | null, source: string): string {
+    const inProject = projectId !== null && this.getProject(projectId) !== null
+    const dir = join(inProject ? this.projectDir(projectId) : this.wsDir, 'files')
+    mkdirSync(dir, { recursive: true })
+    const ext = extname(source), stem = basename(source, ext)
+    let name = `${stem}${ext}`, n = 2
+    while (existsSync(join(dir, name))) name = `${stem}-${n++}${ext}`
+    copyFileSync(source, join(dir, name))
+    return inProject ? `files/${name}` : join(dir, name)
+  }
 
   // ---- history
   events(projectId: string): ProjectEvent[] {

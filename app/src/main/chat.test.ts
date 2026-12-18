@@ -248,3 +248,14 @@ describe('what agents may do without asking', () => {
     expect(run('Bash', { command: 'dir' })).toBe('ask')
   })
 })
+
+describe('attachments and daily use', () => {
+  it('copies an attached file into the project and counts tokens per day', async () => {
+    const p = store.createProject('A')
+    const src = join(store.root, 'logo.png'); writeFileSync(src, 'x')
+    expect(store.attach(p.id, src)).toBe('files/logo.png')
+    expect(store.attach(p.id, src)).toBe('files/logo-2.png')
+    await chat.send(store.createSession('scout', p.id).id, 'hi')
+    expect(Object.values(store.usage())[0]).toBe(1040)
+  })
+})

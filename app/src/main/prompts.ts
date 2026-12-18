@@ -41,7 +41,7 @@ export interface PromptInput {
 }
 
 export function buildSystemPrompt(i: PromptInput): string {
-  const head = `You are ${i.agent.name} in the "${i.workspace.name}" workspace.\n${i.role}\n\nRULES FOR EVERY AGENT\n${i.rules}`
+  const head = `You are ${i.agent.name} in the "${i.workspace.name}" workspace.\n${i.role}\n\nRULES FOR EVERY AGENT\n${i.rules}\nPut only the few most important words, numbers or warnings in **bold**: the app shows them in red.`
   const body = i.agent.id === 'master' ? masterPrompt(i) : agentPrompt(i)
   const note = i.note ? `NOTE FROM YOUR PREVIOUS SESSION\n${i.note}` : ''
   return [head, ...body, note].filter(Boolean).join('\n\n')
@@ -65,7 +65,7 @@ function masterPrompt({ workspace, project, projects, brief, status, goals, inte
     `YOU ARE THE MASTER BRAIN. You plan and track; you do not do the agents' work.
 Open projects (healthy limit ${workspace.projectLimit}):
 ${projectsText(projects)}
-If the owner has more open projects than the limit and wants to start another, say so plainly before going on.`,
+If the owner has more open projects than the limit and wants to start another, say so plainly once, then do what the owner decides. The limit is advice, never a block.`,
     goals ? `THE OWNER'S LONG-TERM GOALS\n${goals}` : '',
     `INTERVIEW AND PLAN
 When the owner describes something new to make, interview them before proposing anything. One short question at a time. Skip what you already know. You need to learn:

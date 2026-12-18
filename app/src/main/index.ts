@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, session, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, session, shell, dialog } from 'electron'
 import { join } from 'node:path'
 import { modelInstalled, transcribe, warmUp } from './stt'
 import { DataStore } from './store'
@@ -69,11 +69,16 @@ ipcMain.handle('workspace:create', (_e, name: string) => guard(() => store.creat
 ipcMain.handle('workspace:update', (_e, patch: { voiceId?: string; projectLimit?: number; memoryLimit?: number }) => guard(() => {
   const w = store.workspace()
   const clamp = (v: unknown, lo: number, hi: number, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d)
-  store.saveWorkspace({ ...w, voiceId: typeof patch.voiceId === 'string' ? patch.voiceId : w.voiceId, projectLimit: clamp(patch.projectLimit, 1, 20, w.projectLimit), memoryLimit: clamp(patch.memoryLimit, 30, 95, w.memoryLimit) })
+  store.saveWorkspace({ ...w, voiceId: typeof patch.voiceId === 'string' ? patch.voiceId : w.voiceId, projectLimit: clamp(patch.projectLimit, 1, 99, w.projectLimit), memoryLimit: clamp(patch.memoryLimit, 30, 95, w.memoryLimit) })
 }))
 ipcMain.handle('session:list', (_e, filter) => store.listSessions(filter ?? {}))
 ipcMain.handle('session:get', (_e, id: string) => store.getSession(id))
 ipcMain.handle('session:seen', (_e, id: string) => chat.markSeen(id))
+ipcMain.handle('usage:get', () => store.usage())
+ipcMain.handle('file:attach', async (_e, projectId: string | null) => {
+  const r = await dialog.showOpenDialog({ properties: ['openFile', 'multiSelections'] })
+  return r.canceled ? [] : r.filePaths.slice(0, 10).map((f) => store.attach(projectId, f))
+})
 ipcMain.handle('words:get', () => store.readWords())
 ipcMain.handle('words:set', (_e, text: string) => store.saveWords(String(text).slice(0, 5000)))
 ipcMain.handle('link:open', (_e, url: string) => { if (/^https?:\/\//i.test(String(url))) void shell.openExternal(String(url)) })
