@@ -2,6 +2,8 @@ import { app, BrowserWindow, ipcMain, session } from 'electron'
 import { join } from 'node:path'
 import { modelInstalled, transcribe, warmUp } from './stt'
 import { DataStore } from './store'
+import { ChatService } from './chat'
+import { ClaudeEngine, MockEngine } from './engine'
 
 // Test hook: feed a wav file to the microphone instead of a real device.
 if (process.env['SIMON_FAKE_MIC']) {
@@ -12,6 +14,7 @@ if (process.env['SIMON_FAKE_MIC']) {
 
 const root = (): string => process.env['SIMON_ROOT'] ?? app.getAppPath()
 let store: DataStore
+let chat: ChatService
 const dataRoot = (): string => process.env['SIMON_DATA'] ?? join(app.getPath('userData'), 'data')
 
 function createWindow(): BrowserWindow {
@@ -51,8 +54,17 @@ ipcMain.handle('session:list', (_e, filter) => store.listSessions(filter ?? {}))
 ipcMain.handle('session:get', (_e, id: string) => store.getSession(id))
 ipcMain.handle('session:create', (_e, agentId: string, projectId: string | null, title?: string) => store.createSession(agentId, projectId, title))
 
+ipcMain.handle('chat:send', async (_e, sessionId: string, text: string) => {
+  try { await chat.send(sessionId, String(text)); return { ok: true } } catch (e) { return { ok: false, error: (e as Error).message } }
+})
+ipcMain.handle('chat:stop', (_e, sessionId: string) => chat.stop(sessionId))
+ipcMain.handle('chat:running', (_e, sessionId: string) => chat.isRunning(sessionId))
+
 app.whenReady().then(() => {
   store = new DataStore(dataRoot())
+  chat = new ChatService(store, process.env['SIMON_ENGINE'] === 'mock' ? new MockEngine() : new ClaudeEngine(), (ev) => {
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('chat:event', ev)
+  })
   // Only the microphone is allowed, and only for our own pages.
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'media'))
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media')

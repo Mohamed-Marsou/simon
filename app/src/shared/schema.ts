@@ -35,7 +35,7 @@ export const ProjectSchema = z.object({
   name: z.string(),
   createdAt: z.string(),
   hasPlan: z.boolean().default(false),
-  checklists: z.record(z.array(StepSchema)).default({})
+  checklists: z.record(z.string(), z.array(StepSchema)).default({})
 })
 export type Project = z.infer<typeof ProjectSchema>
 
@@ -43,7 +43,7 @@ export type Project = z.infer<typeof ProjectSchema>
 export const PlanProposalSchema = z.object({
   projectName: z.string().min(1),
   summary: z.string().default(''),
-  checklists: z.record(z.array(z.object({ title: z.string().min(1), required: z.boolean().default(true) }))).default({})
+  checklists: z.record(z.string(), z.array(z.object({ title: z.string().min(1), required: z.boolean().default(true) }))).default({})
 })
 export type PlanProposal = z.infer<typeof PlanProposalSchema>
 
@@ -67,7 +67,7 @@ export const SessionSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   sdkSessionId: z.string().optional(),
-  tokens: z.object({ input: z.number().default(0), output: z.number().default(0) }).default({ input: 0, output: 0 }),
+  tokens: z.object({ input: z.number().default(0), output: z.number().default(0) }).prefault({}),
   memoryPct: z.number().default(0),
   messages: z.array(MessageSchema).default([])
 })
