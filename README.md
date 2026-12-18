@@ -48,7 +48,16 @@ node e2e/missing-model.mjs path/to/16k-mono.wav
 - Agents run through the Claude Agent SDK with your own Claude login: run `claude auth login` once in a normal terminal.
 - `SIMON_ENGINE=mock` runs a scripted engine with no login, used by the end-to-end tests.
 
-Tests: `npm test` (unit) and `node e2e/<name>.mjs` for `data`, `chat`, `approvals`, `plan`, `dictation`, `missing-model` (build first).
+Tests: `npm test` (unit) and `npm run build && npm run e2e:all -- path/to/16k-mono.wav` (end to end, scripted engine).
+
+## Installer (Windows)
+
+```
+npm run get-model
+npm run dist            # app/dist/Simon Setup <version>.exe
+```
+
+The installer is not code signed, so Windows SmartScreen will warn the first time.
 
 ## Workflow
 
