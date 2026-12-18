@@ -77,11 +77,11 @@ const UI: Record<string, JSX.Element> = {
 
 export type UiIcon = keyof typeof UI
 
-export function Icon({ name, size = 18, agent, className }: { name?: UiIcon; agent?: string; size?: number; className?: string }) {
+export function Icon({ name, size = 18, agent, className, stroke = 1.6 }: { name?: UiIcon; agent?: string; size?: number; className?: string; stroke?: number }) {
   const node = agent ? AGENT_ICONS[agent]?.node ?? AGENT_ICONS.compass.node : UI[name as string]
   return (
     <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>{node}</svg>
+      strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden>{node}</svg>
   )
 }
 

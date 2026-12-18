@@ -15,7 +15,6 @@ export function App(): JSX.Element {
   const [navOpen, setNavOpen] = useState(true)
   const [railWide, setRailWide] = useState(false)
   const [glow, setGlow] = useState(false)
-  const [sound, setSound] = useState(false)
   const [voiceMode, setVoiceMode] = useState(false)
   const [adding, setAdding] = useState(false)
   const [panelAgent, setPanelAgent] = useState('Master brain')
@@ -40,11 +39,7 @@ export function App(): JSX.Element {
         </div>
         <div className={s.right} style={{ width: railW }}>
           <button className={s.profile} title="Profile"><span className={s.avatar}>M</span><span>MTM</span><Icon name="chevronDown" size={14} /></button>
-          <button className={`${s.circle} ${voiceMode ? s.voiceOn : ''}`} aria-pressed={voiceMode} title="Talk" onClick={() => setVoiceMode(!voiceMode)}><Icon name="voice" size={19} /></button>
-          <button className={`${s.sound} ${sound ? s.soundOn : ''}`} onClick={() => setSound(!sound)} aria-pressed={sound}
-            title={sound ? 'Wake phrase on: listening for "Hey Simon"' : 'Wake phrase off'}>
-            <Icon name={sound ? 'speakerOn' : 'speakerOff'} size={20} />
-          </button>
+          <button className={`${s.circle} ${voiceMode ? s.voiceOn : ''}`} aria-pressed={voiceMode} title="Voice activation" onClick={() => setVoiceMode(!voiceMode)}><Icon name="voice" size={19} /></button>
         </div>
       </header>
       <div className={s.body}>
@@ -56,7 +51,7 @@ export function App(): JSX.Element {
             <div className={s.head}><h1>Clinic website</h1><span>15% · 17 of 111 steps · stage 2 of 8</span>
               <div className={s.btns}>
                 <button className={s.ghost} title="Filter" aria-label="Filter"><Icon name="filter" size={17} /></button>
-                <button className={s.add} title="Add step" aria-label="Add step"><Icon name="addTask" size={18} /></button>
+                <button className={s.add} title="Add step" aria-label="Add step"><Icon name="plus" size={20} stroke={2.8} /></button>
               </div></div>
             <div className={s.tabs}>{['Board', 'Timeline', 'Sessions', 'Notes'].map((t, i) => <span key={t} className={i === 0 ? s.tabOn : ''}>{t}</span>)}</div>
             <Board />
