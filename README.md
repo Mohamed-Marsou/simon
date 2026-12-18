@@ -42,6 +42,14 @@ npm run e2e -- path/to/16k-mono.wav "expected words"
 node e2e/missing-model.mjs path/to/16k-mono.wav
 ```
 
+## Data and engine
+
+- Data (projects, plans, sessions) is plain Markdown and JSON in the app's user-data folder, or the folder in `SIMON_DATA`.
+- Agents run through the Claude Agent SDK with your own Claude login: run `claude auth login` once in a normal terminal.
+- `SIMON_ENGINE=mock` runs a scripted engine with no login, used by the end-to-end tests.
+
+Tests: `npm test` (unit) and `node e2e/<name>.mjs` for `data`, `chat`, `approvals`, `plan`, `dictation`, `missing-model` (build first).
+
 ## Workflow
 
 Work is split into 12 sprints. Each sprint is pushed to its own branch (`sprint-N`) and then merged into `main`.

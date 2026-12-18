@@ -18,6 +18,8 @@ const api = {
   chat: {
     send: (sessionId: string, text: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('chat:send', sessionId, text),
     stop: (sessionId: string): Promise<void> => ipcRenderer.invoke('chat:stop', sessionId),
+    approvePlan: (sessionId: string, messageId: string): Promise<{ ok: boolean; project?: Project; error?: string }> => ipcRenderer.invoke('plan:approve', sessionId, messageId),
+    rejectPlan: (sessionId: string, messageId: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('plan:reject', sessionId, messageId),
     approvals: (): Promise<PendingApproval[]> => ipcRenderer.invoke('approval:list'),
     respond: (id: string, allow: boolean): Promise<void> => ipcRenderer.invoke('approval:respond', id, allow),
     limits: (): Promise<Record<string, { utilization: number; resetsAt?: number }>> => ipcRenderer.invoke('limits:get'),

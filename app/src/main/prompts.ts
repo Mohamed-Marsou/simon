@@ -42,7 +42,7 @@ When the owner describes something new to make, interview them: at most 6 short 
 {"projectName": "...", "summary": "...", "checklists": {"scout": [{"title": "...", "required": true}]}}
 \`\`\`
 Use only these agent ids: ${agentIds}. Give each agent 3 to 12 concrete, checkable steps in the order of work. The app shows the block to the owner for approval; do not claim it is approved.
-${project ? `\nPROJECT CONTEXT\nCurrent project: ${project.name}\n${plan || '(no plan file yet)'}` : ''}`
+${project?.hasPlan ? `\nPROJECT CONTEXT\nCurrent project: ${project.name}\n${plan}` : project ? `\nDRAFT PROJECT: "${project.name}" exists but has no plan yet. Interview the owner and write its plan.` : ''}`
   }
   const ctx = project
     ? `\nPROJECT CONTEXT\nProject: ${project.name}\nPlan:\n${plan || '(no plan file)'}\n\nYour checklist:\n${checklistText(project, agent)}\nWork through your steps in order. Say which step id you are on.`

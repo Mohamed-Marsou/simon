@@ -58,6 +58,12 @@ ipcMain.handle('chat:send', async (_e, sessionId: string, text: string) => {
   try { await chat.send(sessionId, String(text)); return { ok: true } } catch (e) { return { ok: false, error: (e as Error).message } }
 })
 ipcMain.handle('chat:stop', (_e, sessionId: string) => chat.stop(sessionId))
+ipcMain.handle('plan:approve', (_e, sessionId: string, messageId: string) => {
+  try { return { ok: true, project: chat.approvePlan(sessionId, messageId) } } catch (e) { return { ok: false, error: (e as Error).message } }
+})
+ipcMain.handle('plan:reject', (_e, sessionId: string, messageId: string) => {
+  try { chat.rejectPlan(sessionId, messageId); return { ok: true } } catch (e) { return { ok: false, error: (e as Error).message } }
+})
 ipcMain.handle('approval:list', () => chat.approvals())
 ipcMain.handle('approval:respond', (_e, id: string, allow: boolean) => chat.respond(id, Boolean(allow)))
 ipcMain.handle('limits:get', () => store.getLimits())
