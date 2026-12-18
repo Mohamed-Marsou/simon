@@ -12,7 +12,8 @@ if (process.env['SIMON_FAKE_MIC']) {
   app.commandLine.appendSwitch('use-file-for-fake-audio-capture', process.env['SIMON_FAKE_MIC'])
 }
 
-const root = (): string => process.env['SIMON_ROOT'] ?? app.getAppPath()
+// The speech model sits next to the app: ./models in development, resources/models in the installed app.
+const root = (): string => process.env['SIMON_ROOT'] ?? (app.isPackaged ? process.resourcesPath : app.getAppPath())
 let store: DataStore
 let chat: ChatService
 const dataRoot = (): string => process.env['SIMON_DATA'] ?? join(app.getPath('userData'), 'data')
@@ -94,7 +95,7 @@ ipcMain.handle('chat:running', (_e, sessionId: string) => chat.isRunning(session
 
 app.whenReady().then(() => {
   store = new DataStore(dataRoot())
-  chat = new ChatService(store, process.env['SIMON_ENGINE'] === 'mock' ? new MockEngine() : new ClaudeEngine(), (ev) => {
+  chat = new ChatService(store, process.env['SIMON_ENGINE'] === 'mock' ? new MockEngine() : new ClaudeEngine(app.isPackaged ? join(process.resourcesPath, 'app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe') : undefined), (ev) => {
     for (const w of BrowserWindow.getAllWindows()) w.webContents.send('chat:event', ev)
   })
   // Only the microphone is allowed, and only for our own pages.

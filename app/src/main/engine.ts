@@ -41,6 +41,9 @@ export function describeTool(tool: string, input: Record<string, unknown>): stri
 
 // Real engine: Claude Agent SDK, signed in with the owner's own Claude login on this machine.
 export class ClaudeEngine implements Engine {
+  // In the installed app the engine binary lives outside the app archive, so its path is passed in.
+  constructor(private readonly executable?: string) {}
+
   async run(a: RunArgs): Promise<void> {
     const { query } = await import('@anthropic-ai/claude-agent-sdk')
     const abortController = new AbortController()
@@ -50,6 +53,7 @@ export class ClaudeEngine implements Engine {
       options: {
         systemPrompt: a.systemPrompt,
         cwd: a.cwd,
+        ...(this.executable ? { pathToClaudeCodeExecutable: this.executable } : {}),
         resume: a.resume,
         tools: a.tools,
         settingSources: [], // do not load the owner's personal Claude Code settings into agents
