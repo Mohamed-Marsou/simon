@@ -12,3 +12,4 @@ dist
 
 # local speech model
 models/
+app/e2e-*.png
