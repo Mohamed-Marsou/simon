@@ -1,8 +1,20 @@
-.nav { width: 244px; flex: none; border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 2px; overflow: auto; transition: width .15s;
-  button { display: flex; align-items: center; gap: 10px; background: none; border: 0; color: var(--text); font: inherit; padding: 8px 10px; border-radius: 8px; cursor: pointer; text-align: left;
-    small { margin-left: auto; color: var(--dim); font-family: var(--mono); } span { width: 16px; color: var(--dim); } }
-  h5 { margin: 14px 10px 4px; color: var(--dim); font-weight: 500; font-size: 13px; } }
-.rail { width: 64px; align-items: center; button { justify-content: center; padding: 10px; width: 40px; } }
-.sel { background: var(--panel-2) !important; }
-.ws { padding: 10px; font-weight: 600; font-size: 16px; margin-bottom: 6px; }
-.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); margin-right: 6px; }
+.scrollArea { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; margin: 0 -6px; padding: 0 6px; }
+.nav { width: 244px; flex: none; border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 2px; overflow: hidden;
+  button { display: flex; align-items: center; gap: 12px; background: none; border: 0; color: var(--text); font: inherit; padding: 8px 10px; border-radius: 9px; cursor: pointer; text-align: left;
+    small { margin-left: auto; color: var(--dim); font-family: var(--mono); } svg { color: var(--dim); flex: none; }
+    &:hover { background: var(--panel); } }
+  h5 { display: flex; align-items: center; justify-content: space-between; margin: 16px 4px 4px 10px; color: var(--dim); font-weight: 500; font-size: 13px; } }
+.head { display: flex; align-items: center; justify-content: space-between; padding: 4px 0 10px 8px; }
+.ws { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; }
+.nav .toggle { width: 34px; height: 34px; padding: 0; justify-content: center; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 10px; &:hover { background: var(--line); } svg { color: var(--text); } }
+.nav .mini { padding: 3px; border-radius: 6px; svg { color: var(--dim); } }
+.rail { width: 64px; align-items: center; button { justify-content: center; padding: 10px; width: 42px; } .toggle { margin-bottom: 6px; } }
+.sep { width: 24px; height: 1px; background: var(--line); margin: 8px 0; }
+.nav .sel { background: var(--panel-2); svg { color: var(--accent); } }
+.nav .tile { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); svg { color: var(--text); } }
+.nav .sel .tile { background: rgba(91,157,255,.14); border-color: rgba(91,157,255,.4); svg { color: var(--accent); } }
+.nav .master .tile { background: linear-gradient(135deg, rgba(91,157,255,.28), rgba(91,157,255,.08)); border-color: rgba(91,157,255,.5); svg { color: var(--accent); } }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.grow { flex: 1; min-height: 12px; }
+.nav .settings { margin-top: 10px; flex: none; padding: 12px; border: 1px solid var(--line-2); background: var(--panel); border-radius: 12px; font-weight: 500; &:hover { background: var(--panel-2); } svg { color: var(--text); } }
+.nav .settingsRail { border: 1px solid var(--line-2); background: var(--panel); border-radius: 12px; svg { color: var(--text); } }

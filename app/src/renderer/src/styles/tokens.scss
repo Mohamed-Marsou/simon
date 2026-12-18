@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg: #0a0a0d;
   --panel: #111116;
   --panel-2: #17171d;
@@ -17,3 +18,5 @@
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; }
+
+* { scrollbar-width: thin; scrollbar-color: var(--line-2) transparent; }

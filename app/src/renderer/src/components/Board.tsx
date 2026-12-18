@@ -1,4 +1,5 @@
-import { columns, type Column, type Step } from '../data/sample'
+import { columns, agentIcon, type Column, type Step } from '../data/sample'
+import { Icon } from './icons/Icon'
 import s from './Board.module.scss'
 
 function StepCard({ st }: { st: Step }) {
@@ -12,17 +13,17 @@ function StepCard({ st }: { st: Step }) {
   return (
     <div className={`${s.step} ${st.state === 'locked' ? s.locked : ''}`}>
       <div className={s.row}><code>{st.id}</code><span>{st.title}</span>
-        {st.state === 'skipped' && <em className={s.warn}>Skipped</em>}{st.state === 'done' && <em className={s.ok}>✓</em>}{st.state === 'locked' && <em>🔒</em>}</div>
+        {st.state === 'skipped' && <em className={s.warn}>Skipped</em>}{st.state === 'done' && <em className={s.ok}><Icon name="check" size={15} /></em>}{st.state === 'locked' && <em className={s.lockIc}><Icon name="lock" size={14} /></em>}</div>
       {st.note && <p>{st.note}</p>}
     </div>
   )
 }
 
 function Col({ c }: { c: Column }) {
-  if (c.mode === 'collapsed') return <div className={`${s.col} ${s.collapsed}`}><span>{c.agent} · done {c.done}/{c.total}</span></div>
+  if (c.mode === 'collapsed') return <div className={`${s.col} ${s.collapsed}`}><span className={s.ic}><Icon agent={agentIcon(c.agent)} size={18} /></span><span className={s.vert}>{c.agent} · done {c.done}/{c.total}</span></div>
   return (
     <section className={`${s.col} ${c.mode === 'active' ? s.active : ''}`}>
-      <header><b>{c.agent}</b><code>{c.done}/{c.total}</code></header>
+      <header><span className={s.ic}><Icon agent={agentIcon(c.agent)} size={18} /></span><b>{c.agent}</b><code>{c.done}/{c.total}</code></header>
       <div className={s.bar}><i style={{ width: `${(c.done / c.total) * 100}%` }} /></div>
       {c.memory && <p className={s.meta}>{c.memory}</p>}
       {c.startsAfter && <p className={s.warn}>Starts after {c.startsAfter}</p>}
