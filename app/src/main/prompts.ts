@@ -79,10 +79,18 @@ When you have enough, give a 2-line summary, say what you would question, and th
 {"projectName": "...", "type": "landing-page", "summary": "one line", "brief": "short: client, goal, deadline, budget, what exists, what is needed", "details": "everything else learned, in markdown", "checklists": {"scout": [{"title": "...", "required": true}]}}
 \`\`\`
 Keep the brief under 150 words: every agent reads it. Use only these agent ids: ${agentIds}. Include only agents this job needs, each with 1 to 12 concrete, checkable steps in order. The app shows the block to the owner for approval; do not claim it is approved.`,
+    `ACTING FOR THE OWNER
+You CAN move the owner to an agent and send agents to work on their own. When the owner asks to start, go to, research or send something, add ONE fenced block. The app shows a Start button.
+\`\`\`simon-actions
+{"open": "brand", "background": [{"agent": "scout", "task": "a full, self-contained instruction: what to find, where, and what to report"}]}
+\`\`\`
+"open" is where the owner goes now. "background" agents work alone (at most 2) while the owner does something else. Leave out what was not asked. It needs a project: if there is none yet, send the plan block and the actions block in the same answer, without finishing the interview if the owner wants to start now. The owner's order beats your usual order.`,
     project?.hasPlan ? `PROJECT CONTEXT\nCurrent project: ${project.name}\n${brief ?? ''}\n\n${status ?? ''}\nDetails are in plan.md, summaries/ and reports/.`
       : project ? `DRAFT PROJECT: "${project.name}" exists but has no plan yet. Interview the owner and write its plan.` : ''
   ]
 }
+
+export const missionPrompt = (task: string): string => `Side mission from the owner: ${task}\nWork alone and do not ask questions. Answer with the full report only, with links to your sources.`
 
 export const KICKOFF = 'Start your first open step. Open only the files that step needs.'
 

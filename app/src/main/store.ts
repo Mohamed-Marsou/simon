@@ -6,6 +6,7 @@ import type { Settings, ProjectEvent, StepActionName, Message, PlanProposal, Pro
 import { SEED_WORKSPACE } from '../shared/seed'
 import { loadFramework, type LoadedFramework } from './framework'
 import { progress } from './prompts'
+import { orderAgents } from '../shared/order'
 
 export const newId = (): string => randomUUID().slice(0, 8)
 const now = (): string => new Date().toISOString()
@@ -160,6 +161,29 @@ export class DataStore {
     return next
   }
 
+  // Puts the agent the owner wants first, and marks agents that only work on the side.
+  setFocus(projectId: string, open: string | undefined, side: string[]): void {
+    const p = this.getProject(projectId)
+    if (!p) return
+    const ids = orderAgents(this.workspace().agents, p).map((a) => a.id)
+    const next: Project = { ...p, side: [...new Set([...(p.side ?? []), ...side])].filter((id) => id !== open) }
+    if (open) next.order = [open, ...ids.filter((id) => id !== open)]
+    this.saveProject(next)
+    if (next.hasPlan) this.writeDocs(next)
+  }
+
+  writeMissionReport(projectId: string, agentId: string, text: string): string {
+    let name = `${agentId}-mission.md`, n = 2
+    while (existsSync(join(this.projectDir(projectId), 'reports', name))) name = `${agentId}-mission-${n++}.md`
+    this.writeIn(projectId, 'reports', name, text)
+    return `reports/${name}`
+  }
+
+  // ---- names dictation should get right
+  readWords(): string { return this.framework().words }
+  saveWords(text: string): void { writeFileSync(join(this.framework().dir, 'words.txt'), text, 'utf8') }
+  wordList(): string[] { return this.readWords().split(/[\s,;]+/).filter(Boolean) }
+
   // ---- history
   events(projectId: string): ProjectEvent[] {
     const f = join(this.projectDir(projectId), 'events.json')
@@ -174,7 +198,8 @@ export class DataStore {
   stepAction(projectId: string, stepId: string, action: StepActionName, text = ''): Project {
     const p = this.getProject(projectId)
     if (!p) throw new Error('PROJECT_NOT_FOUND')
-    const order = this.workspace().agents.map((a) => a.id).filter((id) => p.checklists[id])
+    const order = orderAgents(this.workspace().agents, p).map((a) => a.id).filter((id) => p.checklists[id])
+    const side = new Set(p.side ?? [])
     const flat = order.flatMap((id) => p.checklists[id].map((s) => ({ agentId: id, s })))
     const at = flat.findIndex((x) => x.s.id === stepId)
     if (at === -1) throw new Error('STEP_NOT_FOUND')
@@ -185,7 +210,8 @@ export class DataStore {
       s.state = 'todo'; delete s.skipReason; delete s.doneAt
     } else {
       if (s.state !== 'todo') throw new Error('STEP_ALREADY_CLOSED')
-      if (flat.slice(0, at).some((x) => x.s.required && x.s.state === 'todo')) throw new Error('STEP_BLOCKED')
+      const waits = (x: { agentId: string; s: Step }): boolean => (side.has(agentId) ? x.agentId === agentId : !side.has(x.agentId))
+      if (flat.slice(0, at).some((x) => x.s.required && x.s.state === 'todo' && waits(x))) throw new Error('STEP_BLOCKED')
       if (action === 'confirm') { s.state = 'done'; s.doneAt = now() }
       else if (action === 'skip') { s.state = 'skipped'; s.skipReason = why }
       else s.note = why
@@ -226,13 +252,13 @@ export class DataStore {
 
   // plan.md (ticked checklist) and status.md (where we are) are rebuilt after every change.
   writeDocs(p: Project): void {
-    const agents = this.workspace().agents.filter((a) => p.checklists[a.id])
+    const agents = orderAgents(this.workspace().agents, p).filter((a) => p.checklists[a.id])
     const box = { todo: ' ', done: 'x', skipped: '-' }
     const plan = [`# ${p.name}`, '']
     for (const a of agents) plan.push(`## ${a.name}`, '', ...p.checklists[a.id].map((s) => `- [${box[s.state]}] ${s.id} ${s.title}${s.required ? '' : ' (optional)'}`), '')
     writeFileSync(join(this.projectDir(p.id), 'plan.md'), plan.join('\n'), 'utf8')
     const { done, total, pct } = progress(p)
-    const current = agents.find((a) => p.checklists[a.id].some((s) => s.state === 'todo'))
+    const current = agents.find((a) => !p.side?.includes(a.id) && p.checklists[a.id].some((s) => s.state === 'todo'))
     const step = current && p.checklists[current.id].find((s) => s.state === 'todo')
     const where = current && step ? `Now: ${current.name}, ${step.id} ${step.title}` : 'All steps are closed.'
     writeFileSync(join(this.projectDir(p.id), 'status.md'), `# Where we are\n\n${pct}% (${done} of ${total} steps)\n${where}\n`, 'utf8')

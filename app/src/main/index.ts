@@ -46,7 +46,7 @@ ipcMain.handle('stt:warmup', async () => {
   try { await warmUp(root()); return { ok: true } } catch (e) { return { ok: false, error: (e as Error).message } }
 })
 ipcMain.handle('stt:transcribe', async (_e, pcm: Float32Array) => {
-  try { return { ok: true, text: await transcribe(root(), pcm) } } catch (e) { return { ok: false, error: (e as Error).message } }
+  try { return { ok: true, text: await transcribe(root(), pcm, store.wordList()) } } catch (e) { return { ok: false, error: (e as Error).message } }
 })
 
 ipcMain.handle('data:load', () => ({ workspace: store.workspace(), projects: store.listProjects() }))
@@ -73,6 +73,14 @@ ipcMain.handle('workspace:update', (_e, patch: { voiceId?: string; projectLimit?
 }))
 ipcMain.handle('session:list', (_e, filter) => store.listSessions(filter ?? {}))
 ipcMain.handle('session:get', (_e, id: string) => store.getSession(id))
+ipcMain.handle('session:seen', (_e, id: string) => chat.markSeen(id))
+ipcMain.handle('words:get', () => store.readWords())
+ipcMain.handle('words:set', (_e, text: string) => store.saveWords(String(text).slice(0, 5000)))
+ipcMain.handle('link:open', (_e, url: string) => { if (/^https?:\/\//i.test(String(url))) void shell.openExternal(String(url)) })
+ipcMain.handle('actions:run', (_e, sessionId: string, messageId: string) => {
+  try { void chat.runActions(sessionId, messageId).catch(() => undefined); return { ok: true } } catch (e) { return { ok: false, error: (e as Error).message } }
+})
+ipcMain.handle('actions:dismiss', (_e, sessionId: string, messageId: string) => guard(() => chat.dismissActions(sessionId, messageId)))
 ipcMain.handle('session:create', (_e, agentId: string, projectId: string | null, title?: string) => store.createSession(agentId, projectId, title))
 
 ipcMain.handle('chat:send', async (_e, sessionId: string, text: string) => {
@@ -82,7 +90,9 @@ ipcMain.handle('chat:stop', (_e, sessionId: string) => chat.stop(sessionId))
 ipcMain.handle('plan:approve', (_e, sessionId: string, messageId: string) => {
   try {
     const project = chat.approvePlan(sessionId, messageId)
-    setImmediate(() => void chat.handover(project.id, null)) // after the screen has the project
+    const proposed = store.getSession(sessionId)?.messages.find((m) => m.id === messageId)?.actionsState === 'pending'
+    // What the owner asked for wins over the usual first agent. Runs after the screen has the project.
+    setImmediate(() => void (proposed ? chat.runActions(sessionId, messageId) : chat.handover(project.id, null)).catch(() => undefined))
     return { ok: true, project }
   } catch (e) { return { ok: false, error: (e as Error).message } }
 })
@@ -108,6 +118,7 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'media'))
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media')
   createWindow()
+  chat.closeStaleMissions()
   warmUp(root()).catch(() => undefined) // load the model in the background so the first press is fast
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

@@ -1,81 +1,103 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { cutPoint, isSilent, RATE } from '../lib/segment'
 
 export type DictationState = 'idle' | 'starting' | 'recording' | 'transcribing'
-const MAX_SECONDS = 60
+const MAX_SECONDS = 180
 
-async function toPcm16k(blob: Blob): Promise<Float32Array> {
-  const ctx = new AudioContext({ sampleRate: 16000 })
-  try {
-    const decoded = await ctx.decodeAudioData(await blob.arrayBuffer())
-    return decoded.getChannelData(0).slice()
-  } finally {
-    void ctx.close()
-  }
+interface Take { parts: Float32Array[]; length: number; done: number; live: boolean; stop: () => void }
+
+function slice(t: Take): Float32Array {
+  const all = new Float32Array(t.length)
+  let at = 0
+  for (const p of t.parts) { all.set(p, at); at += p.length }
+  return all.subarray(t.done)
 }
 
+// Live dictation: words are shown while you talk. Finished sentences go to the text box, the current one is a preview.
 export function useDictation(onText: (text: string) => void) {
   const [state, setState] = useState<DictationState>('idle')
   const [seconds, setSeconds] = useState(0)
+  const [preview, setPreview] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const rec = useRef<MediaRecorder | null>(null)
-  const chunks = useRef<Blob[]>([])
-  const timer = useRef<number | undefined>(undefined)
+  const take = useRef<Take | null>(null)
   const onTextRef = useRef(onText)
   onTextRef.current = onText
 
-  const finish = useCallback(async () => {
-    window.clearInterval(timer.current)
-    setState('transcribing')
+  const run = useCallback(async (t: Take) => {
+    let heard = false
+    const hear = async (audio: Float32Array): Promise<string> => {
+      if (isSilent(audio)) return ''
+      const res = await window.simon.stt.transcribe(audio.slice())
+      if (!res.ok) throw new Error(res.error ?? 'FAILED')
+      return res.text ?? ''
+    }
+    const fix = (text: string): void => { if (text) { heard = true; onTextRef.current(text) } setPreview('') }
     try {
-      const pcm = await toPcm16k(new Blob(chunks.current, { type: 'audio/webm' }))
-      const res = await window.simon.stt.transcribe(pcm)
-      if (!res.ok) setError(res.error ?? 'FAILED')
-      else if (!res.text) setError('EMPTY')
-      else onTextRef.current(res.text)
-    } catch {
-      setError('FAILED')
+      let seen = 0
+      while (t.live) {
+        const audio = slice(t)
+        if (audio.length < RATE || t.length === seen) { await new Promise((r) => setTimeout(r, 150)); continue }
+        seen = t.length
+        const cut = cutPoint(audio)
+        if (cut === null) { const text = await hear(audio); if (t.live) setPreview(text) }
+        else { fix(await hear(audio.subarray(0, cut))); t.done += cut }
+        await new Promise((r) => setTimeout(r, 150))
+      }
+      setState('transcribing')
+      fix(await hear(slice(t)))
+      if (!heard) setError('EMPTY')
+    } catch (e) {
+      const code = (e as Error).message
+      setError(code === 'MODEL_MISSING' ? code : 'FAILED')
     } finally {
+      t.stop()
+      setPreview('')
       setState('idle')
     }
   }, [])
 
-  const stop = useCallback(() => {
-    if (rec.current && rec.current.state !== 'inactive') rec.current.stop()
-  }, [])
+  const stop = useCallback(() => { const t = take.current; if (t?.live) { t.live = false; t.stop() } }, [])
 
   const start = useCallback(async () => {
     setError(null)
     if (!window.simon?.stt) { setError('NO_DESKTOP'); return }
     setState('starting')
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } })
-      chunks.current = []
-      const mr = new MediaRecorder(stream)
-      mr.ondataavailable = (e) => { if (e.data.size) chunks.current.push(e.data) }
-      mr.onstop = () => { stream.getTracks().forEach((t) => t.stop()); void finish() }
-      rec.current = mr
-      mr.start(250)
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+      const ctx = new AudioContext({ sampleRate: RATE })
+      const source = ctx.createMediaStreamSource(stream)
+      const node = ctx.createScriptProcessor(4096, 1, 1)
+      let open = true
+      const t: Take = {
+        parts: [], length: 0, done: 0, live: true,
+        stop: () => { if (!open) return; open = false; node.disconnect(); source.disconnect(); stream.getTracks().forEach((x) => x.stop()); void ctx.close() }
+      }
+      node.onaudioprocess = (e) => {
+        if (!t.live) return
+        t.parts.push(e.inputBuffer.getChannelData(0).slice())
+        t.length += e.inputBuffer.length
+        setSeconds(t.length / RATE)
+        if (t.length >= RATE * MAX_SECONDS) { t.live = false; t.stop() }
+      }
+      source.connect(node)
+      node.connect(ctx.destination)
+      take.current = t
       setSeconds(0)
       setState('recording')
-      const t0 = Date.now()
-      timer.current = window.setInterval(() => {
-        const s = (Date.now() - t0) / 1000
-        setSeconds(s)
-        if (s >= MAX_SECONDS) stop()
-      }, 200)
+      void run(t)
     } catch {
       setError('NO_MIC')
       setState('idle')
     }
-  }, [finish, stop])
+  }, [run])
 
   const toggle = useCallback(() => {
     if (state === 'idle') void start()
     else if (state === 'recording') stop()
   }, [state, start, stop])
 
-  useEffect(() => () => { window.clearInterval(timer.current); if (rec.current?.state === 'recording') rec.current.stop() }, [])
+  useEffect(() => () => { const t = take.current; if (t) { t.live = false; t.stop() } }, [])
   useEffect(() => { if (!error) return; const t = window.setTimeout(() => setError(null), 6000); return () => window.clearTimeout(t) }, [error])
 
-  return { state, seconds, error, toggle }
+  return { state, seconds, preview, error, toggle }
 }

@@ -53,7 +53,9 @@ export const ProjectSchema = z.object({
   name: z.string(),
   createdAt: z.string(),
   hasPlan: z.boolean().default(false),
-  checklists: z.record(z.string(), z.array(StepSchema)).default({})
+  checklists: z.record(z.string(), z.array(StepSchema)).default({}),
+  order: z.array(z.string()).optional(), // the owner's order of agents, when it differs from the workspace
+  side: z.array(z.string()).optional() // agents working on the side: they block nobody
 })
 export type Project = z.infer<typeof ProjectSchema>
 
@@ -68,6 +70,13 @@ export const PlanProposalSchema = z.object({
 })
 export type PlanProposal = z.infer<typeof PlanProposalSchema>
 
+// Things the master brain can do when the owner asks: move them to an agent, send agents to work on their own.
+export const ActionsSchema = z.object({
+  open: z.string().optional(),
+  background: z.array(z.object({ agent: z.string(), task: z.string().min(1) })).default([])
+})
+export type Actions = z.infer<typeof ActionsSchema>
+
 export const MessageSchema = z.object({
   id: z.string(),
   role: z.enum(['user', 'assistant', 'tool']),
@@ -75,7 +84,9 @@ export const MessageSchema = z.object({
   ts: z.string(),
   chip: z.string().optional(),
   plan: PlanProposalSchema.optional(),
-  planState: z.enum(['pending', 'approved', 'rejected']).optional()
+  planState: z.enum(['pending', 'approved', 'rejected']).optional(),
+  actions: ActionsSchema.optional(),
+  actionsState: z.enum(['pending', 'done', 'dismissed']).optional()
 })
 export type Message = z.infer<typeof MessageSchema>
 
@@ -91,6 +102,7 @@ export const SessionSchema = z.object({
   handoffNote: z.string().optional(),
   tokens: z.object({ input: z.number().default(0), output: z.number().default(0) }).prefault({}),
   memoryPct: z.number().default(0),
+  mission: z.object({ task: z.string(), state: z.enum(['running', 'done', 'failed']), seen: z.boolean().default(false) }).optional(),
   messages: z.array(MessageSchema).default([])
 })
 export type Session = z.infer<typeof SessionSchema>

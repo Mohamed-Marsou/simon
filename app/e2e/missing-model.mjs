@@ -7,7 +7,7 @@ import { join } from 'node:path'
 const wav = process.argv[2]
 const app = await electron.launch({ args: ['.'], env: { ...process.env, SIMON_FAKE_MIC: wav, SIMON_ROOT: mkdtempSync(join(tmpdir(), 'simon-')) } })
 const page = await app.firstWindow()
-await page.waitForSelector('input[aria-label="Message"]')
+await page.waitForSelector('textarea[aria-label="Message"]')
 const mic = page.getByRole('button', { name: 'Voice activation' }).last()
 await mic.click(); await page.waitForTimeout(2500); await mic.click()
 const alert = await page.waitForSelector('[role=alert]', { timeout: 20000 }).then((e) => e.textContent()).catch(() => null)
