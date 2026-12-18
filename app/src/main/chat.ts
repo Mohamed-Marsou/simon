@@ -17,6 +17,7 @@ export type ChatEvent =
   | { type: 'approval'; approval: PendingApproval }
   | { type: 'approval-closed'; id: string }
   | { type: 'limits' }
+  | { type: 'reset'; sessionId: string } // what streamed so far was a step, not the answer
   | { type: 'mission'; projectId: string; sessionId: string; text: string }
   | { type: 'handover'; sessionId: string | null; agentId: string | null; projectId: string; text: string }
 
@@ -304,7 +305,10 @@ export class ChatService {
         },
         onEvent: (e) => {
           if (e.type === 'text') { answer += e.text; this.emit({ type: 'delta', sessionId, text: e.text }) }
-          else if (e.type === 'tool') { this.store.addMessage(sessionId, { role: 'tool', text: e.summary }); this.emit({ type: 'tool', sessionId, summary: e.summary }) }
+          else if (e.type === 'tool') {
+            // Short remarks before a tool ("Let me check…") belong with the steps, not in the answer.
+            if (answer.trim() && answer.length < 300) { this.store.addMessage(sessionId, { role: 'tool', text: answer.trim() }); answer = ''; this.emit({ type: 'reset', sessionId }) }
+            this.store.addMessage(sessionId, { role: 'tool', text: e.summary }); this.emit({ type: 'tool', sessionId, summary: e.summary }) }
           else if (e.type === 'usage') usage = { output: e.output, context: e.context }
           else if (e.type === 'sdk-session') sdkId = e.id
           else if (e.type === 'limits') { this.store.saveLimit(e.kind, { utilization: e.utilization, resetsAt: e.resetsAt }); this.emit({ type: 'limits' }) }
@@ -339,6 +343,7 @@ export class ChatService {
       s.tokens.input += usage.context
       s.tokens.output += usage.output
       s.memoryPct = Math.min(100, Math.round((usage.context / CONTEXT_WINDOW) * 100))
+      this.store.addUsage(usage.context + usage.output)
     }
     if (sdkId) s.sdkSessionId = sdkId
     this.store.saveSession(s)

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LeftNav } from './components/LeftNav'
 import { RightRail } from './components/RightRail'
 import { Board } from './components/Board'
@@ -19,6 +19,7 @@ import { ProjectsPage } from './components/ProjectsPage'
 import { InboxPage } from './components/InboxPage'
 import { useInbox } from './hooks/useInbox'
 import { SettingsPage } from './components/SettingsPage'
+import { AnalyticsPage } from './components/AnalyticsPage'
 import { playSound, speak } from './lib/sound'
 import type { Settings } from '@shared/schema'
 import { TextDialog } from './components/TextDialog'
@@ -81,7 +82,10 @@ export function App(): JSX.Element {
     void refresh().then(() => { if (e.sessionId && e.agentId) { setPanelOpen(false); setView({ kind: 'session', id: e.sessionId, agentId: e.agentId }) } })
   }), [refresh, setActiveId])
   const sessionId = view.kind === 'session' ? view.id : null
+  // Pressing send while recording finishes the words first, then sends.
+  const sendAfter = useRef(false)
   const send = async () => {
+    if (dictation.state !== 'idle') { sendAfter.current = true; dictation.stop(); return }
     const text = draft.trim()
     if (!text) return
     setDraft('')
@@ -91,6 +95,11 @@ export function App(): JSX.Element {
       id = x.id; await refresh(); setView({ kind: 'session', id, agentId: 'master' })
     }
     void chat.send(id, text)
+  }
+  useEffect(() => { if (dictation.state === 'idle' && sendAfter.current) { sendAfter.current = false; void send() } }, [dictation.state, draft])
+  const attach = async () => {
+    const paths = await window.simon.attach(project?.id ?? null)
+    if (paths.length) setDraft((d) => appendText(d, paths.map((p) => `Attached file: ${p}`).join(' ')))
   }
   const board = useMemo(() => deriveBoard(project, workspace.agents), [project, workspace.agents])
   const closePanel = useCallback(() => setPanelOpen(false), [])
@@ -114,13 +123,14 @@ export function App(): JSX.Element {
         <LeftNav open={navOpen} onToggle={() => setNavOpen(!navOpen)} onAddAgent={() => setAdding(true)} active={active}
           onNewProject={() => setNewProject(true)} inboxCount={inbox.length}
           page={view.kind === 'page' ? view.page : view.kind === 'board' ? 'Home' : ''} onPage={(page) => { setView({ kind: 'page', page }); setPanelOpen(false) }}
-          onAgent={(n) => { setPanelAgent(n); setPanelOpen(true) }} onHome={() => { setView({ kind: 'board' }); setPanelOpen(false) }} />
+          onAgent={(n) => { setPanelOpen(!(panelOpen && panelAgent === n)); setPanelAgent(n) }} onHome={() => { setView({ kind: 'board' }); setPanelOpen(false) }} />
         <main className={s.main}>
           <div className={`${s.glow} ${glow ? s.glowOn : ''}`} />
           {view.kind === 'page' ? (
             view.page === 'Projects' ? <ProjectsPage onNew={() => setNewProject(true)} onOpen={(id) => { setActiveId(id); setTab('Board'); setView({ kind: 'board' }) }} />
               : view.page === 'Inbox' ? <InboxPage items={inbox} onOpen={(i) => { if (i.projectId) { setActiveId(i.projectId); setTab('Board'); setView({ kind: 'board' }) } else if (i.sessionId) { setView({ kind: 'session', id: i.sessionId, agentId: i.agentId ?? 'master' }) } }} />
               : view.page === 'Settings' ? <SettingsPage settings={settings} onSettings={(x) => void changeSettings(x)} />
+              : view.page === 'Analytics' ? <AnalyticsPage limits={chat.limits} />
               : <div className={s.head}><h1>{view.page}</h1><span>Not built yet.</span></div>
           ) : view.kind === 'board' ? <>
             <div className={s.head}><h1>{project?.name ?? workspace.name}</h1>
@@ -135,7 +145,7 @@ export function App(): JSX.Element {
               : !project.hasPlan ? <EmptyState kind="no-plan" onNew={() => setNewProject(true)} />
               : <Board columns={board.columns} hideDone={hideDone} onStep={(id, action) => { if (action === 'skip' || action === 'revise') setAsk({ stepId: id, action }); else void runStep(id, action) }} />}
           </> : <SessionView sessionId={view.id} version={chat.tick} streaming={chat.streams[view.id] ?? null} onFresh={async () => { const r = await window.simon.chat.fresh(view.id); if (r.ok && r.session) { await refresh(); setView({ kind: 'session', id: r.session.id, agentId: r.session.agentId }) } else setNotice('Could not write the handoff note.') }} onBack={() => setView({ kind: 'board' })} />}
-          <CommandBar onHover={setGlow} draft={draft} onDraft={setDraft} onSend={send} voice={dictation.state} seconds={dictation.seconds} preview={dictation.preview} error={dictation.error ?? (chat.error ? `ENGINE:${chat.error}` : null)} onVoice={dictation.toggle} running={sessionId !== null && sessionId in chat.streams} onStop={() => sessionId && chat.stop(sessionId)}
+          <CommandBar onHover={setGlow} draft={draft} onDraft={setDraft} onSend={send} voice={dictation.state} preview={dictation.preview} levels={dictation.levels} secondsLeft={dictation.left} canExtend={dictation.canExtend} onExtend={dictation.extend} onAttach={() => void attach()} error={dictation.error ?? (chat.error ? `ENGINE:${chat.error}` : null)} onVoice={dictation.toggle} running={sessionId !== null && sessionId in chat.streams} onStop={() => sessionId && chat.stop(sessionId)}
             placeholder={view.kind === 'session' ? 'Reply' : 'Ask, or tell the master brain what to do'} />
         </main>
         <RightRail expanded={railWide} onToggle={() => setRailWide(!railWide)} approval={chat.approvals[0] ? { id: chat.approvals[0].id, agentName: chat.approvals[0].agentName, title: chat.approvals[0].title, detail: chat.approvals[0].detail } : null} onApproval={chat.respond} limits={chat.limits}

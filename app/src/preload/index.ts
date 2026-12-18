@@ -56,6 +56,8 @@ const api = {
     }
   },
   openLink: (url: string): Promise<void> => ipcRenderer.invoke('link:open', url),
+  usage: (): Promise<Record<string, number>> => ipcRenderer.invoke('usage:get'),
+  attach: (projectId: string | null): Promise<string[]> => ipcRenderer.invoke('file:attach', projectId),
   words: {
     get: (): Promise<string> => ipcRenderer.invoke('words:get'),
     set: (text: string): Promise<void> => ipcRenderer.invoke('words:set', text)

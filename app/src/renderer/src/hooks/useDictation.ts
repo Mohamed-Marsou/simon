@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { cutPoint, isSilent, RATE } from '../lib/segment'
+import { cutPoint, isSilent, rms, RATE } from '../lib/segment'
+import { baseLimit, EXTENSIONS, secondsLeft } from '../lib/limit'
 
 export type DictationState = 'idle' | 'starting' | 'recording' | 'transcribing'
-const MAX_SECONDS = 180
-
-interface Take { parts: Float32Array[]; length: number; done: number; live: boolean; stop: () => void }
+interface Take { parts: Float32Array[]; length: number; done: number; live: boolean; limit: number; extended: number; stop: () => void }
 
 function slice(t: Take): Float32Array {
   const all = new Float32Array(t.length)
@@ -16,7 +15,9 @@ function slice(t: Take): Float32Array {
 // Live dictation: words are shown while you talk. Finished sentences go to the text box, the current one is a preview.
 export function useDictation(onText: (text: string) => void) {
   const [state, setState] = useState<DictationState>('idle')
-  const [seconds, setSeconds] = useState(0)
+  const [left, setLeft] = useState<number | null>(null)
+  const [canExtend, setCanExtend] = useState(true)
+  const [levels, setLevels] = useState<number[]>([])
   const [preview, setPreview] = useState('')
   const [error, setError] = useState<string | null>(null)
   const take = useRef<Take | null>(null)
@@ -52,6 +53,7 @@ export function useDictation(onText: (text: string) => void) {
     } finally {
       t.stop()
       setPreview('')
+      setLeft(null)
       setState('idle')
     }
   }, [])
@@ -66,23 +68,26 @@ export function useDictation(onText: (text: string) => void) {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
       const ctx = new AudioContext({ sampleRate: RATE })
       const source = ctx.createMediaStreamSource(stream)
-      const node = ctx.createScriptProcessor(4096, 1, 1)
+      const node = ctx.createScriptProcessor(2048, 1, 1)
       let open = true
       const t: Take = {
-        parts: [], length: 0, done: 0, live: true,
+        parts: [], length: 0, done: 0, live: true, limit: baseLimit(), extended: 0,
         stop: () => { if (!open) return; open = false; node.disconnect(); source.disconnect(); stream.getTracks().forEach((x) => x.stop()); void ctx.close() }
       }
       node.onaudioprocess = (e) => {
         if (!t.live) return
-        t.parts.push(e.inputBuffer.getChannelData(0).slice())
-        t.length += e.inputBuffer.length
-        setSeconds(t.length / RATE)
-        if (t.length >= RATE * MAX_SECONDS) { t.live = false; t.stop() }
+        const data = e.inputBuffer.getChannelData(0).slice()
+        t.parts.push(data)
+        t.length += data.length
+        const half = data.length / 2
+        setLevels((l) => [...l, ...[data.subarray(0, half), data.subarray(half)].map((x) => Math.min(1, rms(x) * 9))].slice(-160))
+        setLeft(secondsLeft(t.length / RATE, t.limit))
+        if (t.length >= RATE * t.limit) { t.live = false; t.stop() }
       }
       source.connect(node)
       node.connect(ctx.destination)
       take.current = t
-      setSeconds(0)
+      setLevels([]); setLeft(null); setCanExtend(true)
       setState('recording')
       void run(t)
     } catch {
@@ -90,6 +95,16 @@ export function useDictation(onText: (text: string) => void) {
       setState('idle')
     }
   }, [run])
+
+  // One more minute, at most twice.
+  const extend = useCallback(() => {
+    const t = take.current
+    if (!t?.live || t.extended >= EXTENSIONS) return
+    t.extended++
+    t.limit += 60
+    setLeft(null)
+    setCanExtend(t.extended < EXTENSIONS)
+  }, [])
 
   const toggle = useCallback(() => {
     if (state === 'idle') void start()
@@ -99,5 +114,5 @@ export function useDictation(onText: (text: string) => void) {
   useEffect(() => () => { const t = take.current; if (t) { t.live = false; t.stop() } }, [])
   useEffect(() => { if (!error) return; const t = window.setTimeout(() => setError(null), 6000); return () => window.clearTimeout(t) }, [error])
 
-  return { state, seconds, preview, error, toggle }
+  return { state, left, canExtend, levels, preview, error, toggle, stop, extend }
 }

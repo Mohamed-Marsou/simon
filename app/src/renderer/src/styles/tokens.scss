@@ -14,6 +14,13 @@
   --ok: #5bd69a;
   --master: #b49bff;
   --master-2: #6d4df0;
+  --composer: #2f2f2f;
+  --composer-line: #454545;
+  --composer-focus: #5c5c5c;
+  --composer-btn: #505050;
+  --heard: #b4b4b4;
+  --send: #c96442;
+  --keyword: #ff6b6b;
   --font: 'Inter', system-ui, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, monospace;
 }
@@ -27,4 +34,5 @@ body { background: var(--bg); color: var(--text); font-family: var(--font); font
   color-scheme: light;
   --bg: #f6f6f9; --panel: #ffffff; --panel-2: #eeeef3; --line: #e1e1e9; --line-2: #cfcfda;
   --text: #17171d; --dim: #63636f; --accent: #2f74e0; --on-accent: #ffffff; --warn: #a96a06; --bad: #c73a3a; --ok: #1f8a57; --master: #6d4df0;
+  --composer: #ffffff; --composer-line: #d6d6de; --composer-focus: #b4b4c0; --composer-btn: #e6e6ec; --heard: #63636f; --keyword: #c62828;
 }
