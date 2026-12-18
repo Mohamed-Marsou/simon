@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync, exists
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { ProjectSchema, SessionSchema, WorkspaceSchema } from '../shared/schema'
-import type { Message, PlanProposal, Project, Session, SessionSummary, Step, Workspace } from '../shared/schema'
+import type { ProjectEvent, StepActionName, Message, PlanProposal, Project, Session, SessionSummary, Step, Workspace } from '../shared/schema'
 import { SEED_WORKSPACE } from '../shared/seed'
 
 export const newId = (): string => randomUUID().slice(0, 8)
@@ -93,7 +93,79 @@ export class DataStore {
     writeFileSync(join(this.projectDir(projectId), 'plan.md'), lines.join('\n'), 'utf8')
     const next: Project = { ...p, name: plan.projectName, hasPlan: true, checklists }
     this.saveProject(next)
+    this.addEvent(projectId, { type: 'plan', text: `Plan approved: ${plan.projectName}` })
     return next
+  }
+
+  // ---- history
+  events(projectId: string): ProjectEvent[] {
+    const f = join(this.projectDir(projectId), 'events.json')
+    return existsSync(f) ? (readJson(f) as ProjectEvent[]) : []
+  }
+
+  addEvent(projectId: string, e: Omit<ProjectEvent, 'ts'>): void {
+    writeJson(join(this.projectDir(projectId), 'events.json'), [...this.events(projectId), { ts: now(), ...e }])
+  }
+
+  // ---- checklists. Required steps block the steps after them, in the same agent and in later agents.
+  stepAction(projectId: string, stepId: string, action: StepActionName, text = ''): Project {
+    const p = this.getProject(projectId)
+    if (!p) throw new Error('PROJECT_NOT_FOUND')
+    const order = this.workspace().agents.map((a) => a.id).filter((id) => p.checklists[id])
+    const flat = order.flatMap((id) => p.checklists[id].map((s) => ({ agentId: id, s })))
+    const at = flat.findIndex((x) => x.s.id === stepId)
+    if (at === -1) throw new Error('STEP_NOT_FOUND')
+    const { agentId, s } = flat[at]
+    const why = text.trim()
+    if ((action === 'skip' || action === 'revise') && !why) throw new Error('REASON_REQUIRED')
+    if (action === 'reopen') {
+      s.state = 'todo'; delete s.skipReason; delete s.doneAt
+    } else {
+      if (s.state !== 'todo') throw new Error('STEP_ALREADY_CLOSED')
+      if (flat.slice(0, at).some((x) => x.s.required && x.s.state === 'todo')) throw new Error('STEP_BLOCKED')
+      if (action === 'confirm') { s.state = 'done'; s.doneAt = now() }
+      else if (action === 'skip') { s.state = 'skipped'; s.skipReason = why }
+      else s.note = why
+    }
+    this.saveProject(p)
+    this.addEvent(projectId, { type: action, stepId, text: why ? `${s.title}: ${why}` : s.title })
+    const steps = p.checklists[agentId]
+    if (action !== 'reopen' && action !== 'revise' && steps.every((x) => !x.required || x.state !== 'todo') && !existsSync(this.handoffPath(projectId, agentId))) this.writeHandoff(p, agentId)
+    return p
+  }
+
+  addStep(projectId: string, agentId: string, title: string, required: boolean): Project {
+    const p = this.getProject(projectId)
+    const agent = this.workspace().agents.find((a) => a.id === agentId && a.id !== 'master')
+    if (!p || !agent || !title.trim()) throw new Error('BAD_STEP')
+    const list = p.checklists[agentId] ?? []
+    const n = Math.max(0, ...list.map((s) => Number(s.id.split('-')[1]) || 0)) + 1
+    const id = `${agent.prefix}-${String(n).padStart(2, '0')}`
+    p.checklists[agentId] = [...list, { id, title: title.trim(), required, state: 'todo' }]
+    p.hasPlan = true
+    this.saveProject(p)
+    this.addEvent(projectId, { type: 'add-step', stepId: id, text: title.trim() })
+    return p
+  }
+
+  // ---- handoff notes: what one agent leaves for the next
+  handoffPath(projectId: string, agentId: string): string { return join(this.projectDir(projectId), 'handoffs', `${agentId}.md`) }
+
+  writeHandoff(p: Project, agentId: string): void {
+    const agent = this.workspace().agents.find((a) => a.id === agentId)
+    if (!agent) return
+    const lines = [`# Handoff from ${agent.name}`, '']
+    for (const s of p.checklists[agentId]) {
+      const state = s.state === 'done' ? 'confirmed' : s.state === 'skipped' ? `skipped: ${s.skipReason}` : 'left open (optional)'
+      lines.push(`- ${s.id} ${s.title} (${state})${s.note ? ` Note: ${s.note}` : ''}`)
+    }
+    mkdirSync(join(this.projectDir(p.id), 'handoffs'), { recursive: true })
+    writeFileSync(this.handoffPath(p.id, agentId), lines.join('\n'), 'utf8')
+    this.addEvent(p.id, { type: 'handoff', text: `${agent.name} finished; notes passed on` })
+  }
+
+  readHandoffs(projectId: string): string {
+    return this.workspace().agents.map((a) => this.handoffPath(projectId, a.id)).filter(existsSync).map((f) => readFileSync(f, 'utf8')).join('\n\n')
   }
 
   // ---- plan usage limits reported by the engine

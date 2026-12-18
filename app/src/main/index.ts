@@ -50,6 +50,12 @@ ipcMain.handle('stt:transcribe', async (_e, pcm: Float32Array) => {
 
 ipcMain.handle('data:load', () => ({ workspace: store.workspace(), projects: store.listProjects() }))
 ipcMain.handle('project:create', (_e, name: string) => store.createProject(String(name).slice(0, 80)))
+const guard = <T>(fn: () => T): { ok: true; value: T } | { ok: false; error: string } => {
+  try { return { ok: true, value: fn() } } catch (e) { return { ok: false, error: (e as Error).message } }
+}
+ipcMain.handle('step:action', (_e, pid: string, sid: string, action, text?: string) => guard(() => store.stepAction(pid, sid, action, text)))
+ipcMain.handle('step:add', (_e, pid: string, agentId: string, title: string, required: boolean) => guard(() => store.addStep(pid, agentId, title, required)))
+ipcMain.handle('project:events', (_e, pid: string) => store.events(pid))
 ipcMain.handle('session:list', (_e, filter) => store.listSessions(filter ?? {}))
 ipcMain.handle('session:get', (_e, id: string) => store.getSession(id))
 ipcMain.handle('session:create', (_e, agentId: string, projectId: string | null, title?: string) => store.createSession(agentId, projectId, title))

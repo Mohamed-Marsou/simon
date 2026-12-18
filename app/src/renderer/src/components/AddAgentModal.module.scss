@@ -9,3 +9,6 @@
 .on { color: var(--accent) !important; border-color: var(--accent) !important; background: rgba(91,157,255,.12) !important; }
 .foot { display: flex; justify-content: flex-end; gap: 10px; button { padding: 9px 16px; border-radius: 10px; border: 1px solid var(--line-2); background: none; color: var(--text); font: inherit; cursor: pointer; } }
 .primary { background: var(--accent) !important; color: var(--on-accent) !important; border-color: var(--accent) !important; font-weight: 600; &:disabled { opacity: .4; cursor: default; } }
+
+.modal select { background: var(--bg); border: 1px solid var(--line-2); border-radius: 10px; padding: 11px 14px; color: var(--text); font: inherit; }
+.modal label { display: flex; align-items: center; gap: 8px; color: var(--dim); input { width: auto; } }

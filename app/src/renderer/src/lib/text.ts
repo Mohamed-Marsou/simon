@@ -39,3 +39,12 @@ export function untilReset(resetsAtSec: number | undefined, nowMs = Date.now()):
   if (mins >= 60) return `Resets in ${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m`
   return `Resets in ${mins}m`
 }
+
+export function stepError(code: string | undefined): string {
+  switch (code) {
+    case 'STEP_BLOCKED': return 'A required step before this one is still open.'
+    case 'REASON_REQUIRED': return 'Write a reason first.'
+    case 'STEP_ALREADY_CLOSED': return 'That step is already closed. Reopen it first.'
+    default: return 'Could not update the step.'
+  }
+}

@@ -13,7 +13,9 @@ import { deriveBoard } from './lib/board'
 import { Icon } from './components/icons/Icon'
 import { useDictation } from './hooks/useDictation'
 import { useChat } from './hooks/useChat'
-import { appendText } from './lib/text'
+import { appendText, stepError } from './lib/text'
+import { TextDialog } from './components/TextDialog'
+import { AddStepModal } from './components/AddStepModal'
 import s from './App.module.scss'
 
 type View = { kind: 'board' } | { kind: 'session'; id: string; agentId: string }
@@ -31,6 +33,17 @@ export function App(): JSX.Element {
   const [panelAgent, setPanelAgent] = useState('master')
   const [panelOpen, setPanelOpen] = useState(false)
   const [view, setView] = useState<View>({ kind: 'board' })
+  const [ask, setAsk] = useState<{ stepId: string; action: 'skip' | 'revise' } | null>(null)
+  const [hideDone, setHideDone] = useState(false)
+  const [addingStep, setAddingStep] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  useEffect(() => { if (!notice) return; const t = window.setTimeout(() => setNotice(null), 6000); return () => window.clearTimeout(t) }, [notice])
+  const runStep = async (stepId: string, action: 'confirm' | 'skip' | 'revise' | 'reopen', text?: string) => {
+    if (!project) return
+    const r = await window.simon.steps.action(project.id, stepId, action, text)
+    if (!r.ok) setNotice(stepError(r.error))
+    await refresh()
+  }
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -80,13 +93,13 @@ export function App(): JSX.Element {
             <div className={s.head}><h1>{project?.name ?? workspace.name}</h1>
               {project?.hasPlan && <span>{board.progress.pct}% · {board.progress.done} of {board.progress.total - board.progress.skipped} steps · stage {board.progress.stage} of {board.progress.stages}</span>}
               <div className={s.btns}>
-                <button className={s.ghost} title="Filter" aria-label="Filter"><Icon name="filter" size={17} /></button>
-                <button className={s.add} title="Add step" aria-label="Add step"><Icon name="plus" size={20} stroke={2.8} /></button>
+                <button className={`${s.ghost} ${hideDone ? s.on : ''}`} title={hideDone ? 'Show finished steps' : 'Hide finished steps'} aria-label="Filter" aria-pressed={hideDone} onClick={() => setHideDone(!hideDone)}><Icon name="filter" size={17} /></button>
+                <button className={s.add} title="Add step" aria-label="Add step" disabled={!project} onClick={() => setAddingStep(true)}><Icon name="plus" size={20} stroke={2.8} /></button>
               </div></div>
             <div className={s.tabs}>{['Board', 'Timeline', 'Sessions', 'Notes'].map((t, i) => <span key={t} className={i === 0 ? s.tabOn : ''}>{t}</span>)}</div>
             {!ready ? null : !project ? <EmptyState kind="no-project" onNew={() => setNewProject(true)} />
               : !project.hasPlan ? <EmptyState kind="no-plan" onNew={() => setNewProject(true)} />
-              : <Board columns={board.columns} />}
+              : <Board columns={board.columns} hideDone={hideDone} onStep={(id, action) => { if (action === 'skip' || action === 'revise') setAsk({ stepId: id, action }); else void runStep(id, action) }} />}
           </> : <SessionView sessionId={view.id} version={chat.tick} streaming={chat.streams[view.id] ?? null} onBack={() => setView({ kind: 'board' })} />}
           <CommandBar onHover={setGlow} draft={draft} onDraft={setDraft} onSend={send} voice={dictation.state} seconds={dictation.seconds} error={dictation.error ?? (chat.error ? `ENGINE:${chat.error}` : null)} onVoice={dictation.toggle} running={sessionId !== null && sessionId in chat.streams} onStop={() => sessionId && chat.stop(sessionId)}
             placeholder={view.kind === 'session' ? 'Reply' : 'Ask, or tell the master brain what to do'} />
@@ -97,6 +110,11 @@ export function App(): JSX.Element {
         onOpenSession={(id) => { setView({ kind: 'session', id, agentId: panelAgent }); setPanelOpen(false) }}
         onNewSession={async (agentId) => { const x = await window.simon.sessions.create(agentId, project?.id ?? null); await refresh(); setView({ kind: 'session', id: x.id, agentId }); setPanelOpen(false) }} />
       {newProject && <NewProjectModal onClose={() => setNewProject(false)} onCreate={async (n) => { await createProject(n); setNewProject(false); setView({ kind: 'board' }) }} />}
+      {notice && <div className={s.notice} role="status">{notice}</div>}
+      {ask && <TextDialog title={ask.action === 'skip' ? `Skip ${ask.stepId}` : `Revise ${ask.stepId}`} hint={ask.action === 'skip' ? 'A skip needs a reason. It is kept in the history.' : 'What should change? The agent sees this note.'} placeholder={ask.action === 'skip' ? 'Reason' : 'Note'} confirm={ask.action === 'skip' ? 'Skip step' : 'Save note'}
+        onClose={() => setAsk(null)} onSubmit={(t) => { void runStep(ask.stepId, ask.action, t); setAsk(null) }} />}
+      {addingStep && project && <AddStepModal agents={workspace.agents.filter((a) => a.id !== 'master')} onClose={() => setAddingStep(false)}
+        onAdd={async (agentId, title, required) => { const r = await window.simon.steps.add(project.id, agentId, title, required); if (!r.ok) setNotice(stepError(r.error)); await refresh(); setAddingStep(false) }} />}
       {adding && <AddAgentModal onClose={() => setAdding(false)} />}
     </div>
   )

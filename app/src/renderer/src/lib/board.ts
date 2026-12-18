@@ -22,8 +22,10 @@ export function deriveBoard(project: Project | null, agents: AgentDef[]): { colu
   const columns: ColumnView[] = withSteps.map((agent) => {
     const steps = project.checklists[agent.id]
     const complete = steps.every(resolved)
+    const blocking = steps.some((s) => s.required && !resolved(s))
+    // Only unfinished required steps hold back the agents after this one.
     const mode: ColumnView['mode'] = complete ? 'collapsed' : activeFound ? 'queued' : 'active'
-    if (mode === 'active') activeFound = true
+    if (mode === 'active' && blocking) activeFound = true
     let nowSeen = false
     const views: StepView[] = steps.map((st, i) => {
       if (st.state === 'done') return { ...st, view: 'done' }

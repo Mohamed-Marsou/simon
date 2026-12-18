@@ -34,3 +34,31 @@ describe('DataStore', () => {
     expect(store.listSessions({ agentId: 'brand' })).toEqual([]); expect(s2.id).not.toBe(s1.id)
   })
 })
+
+describe('steps', () => {
+  const plan = { projectName: 'C', summary: '', checklists: { scout: [{ title: 'A', required: true }, { title: 'B', required: false }], skeptic: [{ title: 'C', required: true }] } }
+  const setup = (): string => store.applyPlan(store.createProject('C').id, plan).id
+  it('blocks later steps until required ones are resolved', () => {
+    const id = setup()
+    expect(() => store.stepAction(id, 'SK-01', 'confirm')).toThrow('STEP_BLOCKED')
+    store.stepAction(id, 'SC-01', 'confirm')
+    expect(store.stepAction(id, 'SK-01', 'confirm').checklists.skeptic[0].state).toBe('done') // optional SC-02 does not block
+  })
+  it('needs a reason to skip or revise, and can reopen', () => {
+    const id = setup()
+    expect(() => store.stepAction(id, 'SC-01', 'skip', '  ')).toThrow('REASON_REQUIRED')
+    expect(store.stepAction(id, 'SC-01', 'skip', 'not needed').checklists.scout[0].skipReason).toBe('not needed')
+    expect(() => store.stepAction(id, 'SC-01', 'confirm')).toThrow('STEP_ALREADY_CLOSED')
+    expect(store.stepAction(id, 'SC-01', 'reopen').checklists.scout[0].state).toBe('todo')
+  })
+  it('writes a handoff note and history when an agent finishes', () => {
+    const id = setup(); store.stepAction(id, 'SC-01', 'confirm')
+    expect(store.readHandoffs(id)).toContain('Handoff from Scout')
+    expect(store.events(id).map((e) => e.type)).toEqual(['plan', 'confirm', 'handoff'])
+  })
+  it('adds steps with the next id', () => {
+    const id = setup()
+    expect(store.addStep(id, 'scout', 'Extra', true).checklists.scout.at(-1)!.id).toBe('SC-03')
+    expect(() => store.addStep(id, 'master', 'x', true)).toThrow('BAD_STEP')
+  })
+})
