@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs'
-import type { Message, Project } from '../shared/schema'
+import type { Session, Message, Project } from '../shared/schema'
 import { newId, type DataStore } from './store'
 import { approvalTitle, describeTool, type Engine } from './engine'
 import { buildSystemPrompt, toolsFor } from './prompts'
@@ -53,6 +53,35 @@ export class ChatService {
     this.store.saveSession(s)
   }
 
+  // Memory is filling up: ask the agent for a short note, then open a fresh session that starts from it.
+  async freshSession(sessionId: string): Promise<Session> {
+    const s = this.store.getSession(sessionId)
+    if (!s) throw new Error('SESSION_NOT_FOUND')
+    if (this.running.has(sessionId)) throw new Error('SESSION_BUSY')
+    const ws = this.store.workspace()
+    const agent = ws.agents.find((a) => a.id === s.agentId)!
+    const project = s.projectId ? this.store.getProject(s.projectId) : null
+    let note = ''
+    const ctl = new AbortController()
+    this.running.set(sessionId, ctl)
+    try {
+      await this.engine.run({
+        prompt: 'Write a handoff note for your next session: what was decided, what is open, and the next action. Under 150 words. Only the note.',
+        systemPrompt: `You are ${agent.name}.`, cwd: project ? this.store.projectDir(project.id) : this.store.root,
+        resume: s.sdkSessionId, tools: [], signal: ctl.signal, askPermission: async () => false,
+        onEvent: (e) => { if (e.type === 'text') note += e.text }
+      })
+    } finally {
+      this.running.delete(sessionId)
+    }
+    if (!note.trim()) throw new Error('NO_NOTE')
+    const next = this.store.createSession(s.agentId, s.projectId, `${s.title} (continued)`)
+    next.handoffNote = note.trim()
+    next.messages.push({ id: newId(), role: 'tool', text: `Note from the last session: ${note.trim()}`, ts: new Date().toISOString() })
+    this.store.saveSession(next)
+    return next
+  }
+
   approvals(): PendingApproval[] { return [...this.pending.values()].map((p) => p.info) }
 
   respond(id: string, allow: boolean): void {
@@ -100,7 +129,7 @@ export class ChatService {
     try {
       await this.engine.run({
         prompt: clean,
-        systemPrompt: buildSystemPrompt({ workspace: ws, agent, project, plan: project ? this.store.readPlan(project.id) : '', projects: this.store.listProjects() }),
+        systemPrompt: buildSystemPrompt({ workspace: ws, agent, project, plan: project ? this.store.readPlan(project.id) : '', projects: this.store.listProjects(), handoffs: project ? this.store.readHandoffs(project.id) : '', note: session.handoffNote }),
         cwd,
         resume: session.sdkSessionId,
         tools: toolsFor(agent),

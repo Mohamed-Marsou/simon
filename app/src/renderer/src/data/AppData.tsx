@@ -20,7 +20,7 @@ export const useAppData = (): Ctx => {
   return c
 }
 
-const EMPTY_WS: Workspace = { id: '', name: '', voiceId: 'simon', accent: '#5b9dff', projectLimit: 5, agents: [] }
+const EMPTY_WS: Workspace = { id: '', name: '', voiceId: 'simon', accent: '#5b9dff', projectLimit: 5, memoryLimit: 70, agents: [] }
 
 export function AppDataProvider({ children }: { children: ReactNode }) {
   const [workspace, setWorkspace] = useState<Workspace>(EMPTY_WS)

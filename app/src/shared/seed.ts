@@ -19,5 +19,6 @@ export const SEED_WORKSPACE: Workspace = {
   voiceId: 'simon',
   accent: '#5b9dff',
   projectLimit: 5,
+  memoryLimit: 70,
   agents: SEED_AGENTS
 }

@@ -38,6 +38,22 @@ export class DataStore {
 
   workspace(): Workspace { return WorkspaceSchema.parse(readJson(join(this.wsDir, 'workspace.json'))) }
 
+  saveWorkspace(w: Workspace): void { writeJson(join(this.wsDir, 'workspace.json'), WorkspaceSchema.parse(w)) }
+
+  addAgent(name: string, icon: string, role = ''): Workspace {
+    const w = this.workspace()
+    const clean = name.trim().slice(0, 40)
+    if (!clean) throw new Error('NAME_REQUIRED')
+    let id = slugify(clean), n = 2
+    while (w.agents.some((a) => a.id === id)) id = `${slugify(clean)}-${n++}`
+    const letters = clean.toUpperCase().replace(/[^A-Z]/g, '') || 'AG'
+    let prefix = letters.slice(0, 2).padEnd(2, 'X'), i = 2
+    while (w.agents.some((a) => a.prefix === prefix)) prefix = `${letters[0]}${i++}`
+    const next = { ...w, agents: [...w.agents, { id, name: clean, icon, prefix, role: role.trim() || `${clean}: a custom agent.` }] }
+    this.saveWorkspace(next)
+    return next
+  }
+
   // ---- projects
   listProjects(): Project[] {
     const dir = join(this.wsDir, 'projects')

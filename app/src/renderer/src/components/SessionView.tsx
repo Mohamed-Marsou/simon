@@ -5,11 +5,12 @@ import { Icon } from './icons/Icon'
 import { PlanCard } from './PlanCard'
 import s from './SessionView.module.scss'
 
-export function SessionView({ sessionId, onBack, version, streaming }: { sessionId: string; onBack: () => void; version: number; streaming: string | null }) {
+export function SessionView({ sessionId, onBack, version, streaming, onFresh }: { sessionId: string; onBack: () => void; version: number; streaming: string | null; onFresh: () => Promise<void> }) {
   const { workspace, projects } = useAppData()
   const [session, setSession] = useState<Session | null>(null)
   const [reload, setReload] = useState(0)
   useEffect(() => { void window.simon.sessions.get(sessionId).then(setSession) }, [sessionId, version, reload])
+  const [writing, setWriting] = useState(false)
   if (!session) return <div className={s.wrap} />
   const agent = workspace.agents.find((a) => a.id === session.agentId)
   const master = session.agentId === 'master'
@@ -22,6 +23,8 @@ export function SessionView({ sessionId, onBack, version, streaming }: { session
         <span className={`${s.tile} ${master ? s.masterTile : ''}`}>{tile}</span>
         <div><h2>{session.title}</h2><small>{agent?.name}{project ? ` · ${project.name}` : ''} · memory {session.memoryPct}%</small></div>
       </div>
+      {session.memoryPct >= workspace.memoryLimit && <div className={s.warnBar}>Memory is {session.memoryPct}% full. Save a note and start fresh.
+        <button disabled={writing} onClick={async () => { setWriting(true); await onFresh(); setWriting(false) }}>{writing ? 'Writing note…' : 'Start fresh'}</button></div>}
       <div className={s.feed}>
         {session.messages.length === 0 && streaming === null && <div className={s.tool}>New session. Say what you want to work on.</div>}
         {session.messages.map((m) => <div key={m.id} className={s.item}>{m.role === 'tool'

@@ -10,6 +10,9 @@ const api = {
     load: (): Promise<{ workspace: Workspace; projects: Project[] }> => ipcRenderer.invoke('data:load'),
     createProject: (name: string): Promise<Project> => ipcRenderer.invoke('project:create', name)
   },
+  agents: {
+    add: (name: string, icon: string, role?: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('agent:add', name, icon, role)
+  },
   steps: {
     action: (projectId: string, stepId: string, action: StepActionName, text?: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('step:action', projectId, stepId, action, text),
     add: (projectId: string, agentId: string, title: string, required: boolean): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('step:add', projectId, agentId, title, required),
@@ -25,6 +28,7 @@ const api = {
     stop: (sessionId: string): Promise<void> => ipcRenderer.invoke('chat:stop', sessionId),
     approvePlan: (sessionId: string, messageId: string): Promise<{ ok: boolean; project?: Project; error?: string }> => ipcRenderer.invoke('plan:approve', sessionId, messageId),
     rejectPlan: (sessionId: string, messageId: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('plan:reject', sessionId, messageId),
+    fresh: (sessionId: string): Promise<{ ok: boolean; session?: Session; error?: string }> => ipcRenderer.invoke('session:fresh', sessionId),
     approvals: (): Promise<PendingApproval[]> => ipcRenderer.invoke('approval:list'),
     respond: (id: string, allow: boolean): Promise<void> => ipcRenderer.invoke('approval:respond', id, allow),
     limits: (): Promise<Record<string, { utilization: number; resetsAt?: number }>> => ipcRenderer.invoke('limits:get'),
