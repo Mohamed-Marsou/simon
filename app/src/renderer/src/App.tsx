@@ -7,6 +7,8 @@ import { AddAgentModal } from './components/AddAgentModal'
 import { AgentPanel } from './components/AgentPanel'
 import { SessionView } from './components/SessionView'
 import { Icon } from './components/icons/Icon'
+import { useDictation } from './hooks/useDictation'
+import { appendText } from './lib/text'
 import s from './App.module.scss'
 
 type View = { kind: 'board' } | { kind: 'session'; agent: string; title: string }
@@ -15,16 +17,23 @@ export function App(): JSX.Element {
   const [navOpen, setNavOpen] = useState(true)
   const [railWide, setRailWide] = useState(false)
   const [glow, setGlow] = useState(false)
-  const [voiceMode, setVoiceMode] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [sent, setSent] = useState<string[]>([])
+  const dictation = useDictation((t) => setDraft((d) => appendText(d, t)))
+  const voiceOn = dictation.state === 'recording'
   const [adding, setAdding] = useState(false)
   const [panelAgent, setPanelAgent] = useState('Master brain')
   const [panelOpen, setPanelOpen] = useState(false)
   const [view, setView] = useState<View>({ kind: 'board' })
 
   useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.ctrlKey && e.key.toLowerCase() === 'b') setNavOpen((o) => !o) }
+    const k = (e: KeyboardEvent) => {
+      if (e.ctrlKey && e.key.toLowerCase() === 'b') setNavOpen((o) => !o)
+      if (e.ctrlKey && e.code === 'Space') { e.preventDefault(); dictation.toggle() }
+    }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
-  }, [])
+  }, [dictation.toggle])
+  const send = () => { const t = draft.trim(); if (!t) return; setSent((x) => [...x, t]); setDraft('') }
   const closePanel = useCallback(() => setPanelOpen(false), [])
   const navW = navOpen ? 244 : 64
   const railW = railWide ? 520 : 300
@@ -39,7 +48,7 @@ export function App(): JSX.Element {
         </div>
         <div className={s.right} style={{ width: railW }}>
           <button className={s.profile} title="Profile"><span className={s.avatar}>M</span><span>MTM</span><Icon name="chevronDown" size={14} /></button>
-          <button className={`${s.circle} ${voiceMode ? s.voiceOn : ''}`} aria-pressed={voiceMode} title="Voice activation" onClick={() => setVoiceMode(!voiceMode)}><Icon name="voice" size={19} /></button>
+          <button className={`${s.circle} ${voiceOn ? s.voiceOn : ''}`} aria-pressed={voiceOn} aria-label="Voice activation" title="Voice activation (Ctrl+Space)" onClick={dictation.toggle} disabled={dictation.state === 'transcribing'}><Icon name="voice" size={19} /></button>
         </div>
       </header>
       <div className={s.body}>
@@ -55,8 +64,8 @@ export function App(): JSX.Element {
               </div></div>
             <div className={s.tabs}>{['Board', 'Timeline', 'Sessions', 'Notes'].map((t, i) => <span key={t} className={i === 0 ? s.tabOn : ''}>{t}</span>)}</div>
             <Board />
-          </> : <SessionView agent={view.agent} title={view.title} onBack={() => setView({ kind: 'board' })} />}
-          <CommandBar onHover={setGlow} voiceMode={voiceMode} onVoice={() => setVoiceMode(!voiceMode)}
+          </> : <SessionView agent={view.agent} title={view.title} sent={sent} onBack={() => setView({ kind: 'board' })} />}
+          <CommandBar onHover={setGlow} draft={draft} onDraft={setDraft} onSend={send} voice={dictation.state} seconds={dictation.seconds} error={dictation.error} onVoice={dictation.toggle}
             placeholder={view.kind === 'session' ? `Reply to ${view.agent}` : 'Ask, or tell the master brain what to do'} />
         </main>
         <RightRail expanded={railWide} onToggle={() => setRailWide(!railWide)} />

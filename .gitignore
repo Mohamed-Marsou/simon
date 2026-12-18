@@ -9,3 +9,6 @@ dist
 data
 .env*
 *.log
+
+# local speech model
+models/

@@ -2,7 +2,7 @@ import { agents, messagesFor } from '../data/sample'
 import { Icon } from './icons/Icon'
 import s from './SessionView.module.scss'
 
-export function SessionView({ agent, title, onBack }: { agent: string; title: string; onBack: () => void }) {
+export function SessionView({ agent, title, sent, onBack }: { agent: string; title: string; sent: string[]; onBack: () => void }) {
   const master = agent === 'Master brain'
   const meta = agents.find((a) => a.name === agent)
   return (
@@ -19,6 +19,7 @@ export function SessionView({ agent, title, onBack }: { agent: string; title: st
               {m.who === 'agent' && <span className={`${s.av} ${master ? s.masterTile : ''}`}>{master ? <Icon name="master" size={16} /> : <Icon agent={meta?.icon} size={16} />}</span>}
               <div className={s.bubble}>{m.chip && <span className={s.chip}>{m.chip}</span>}<p>{m.text}</p></div>
             </div>)}
+        {sent.map((t, i) => <div key={`u${i}`} className={`${s.msg} ${s.user}`}><div className={s.bubble}><p>{t}</p></div></div>)}
       </div>
     </div>
   )
