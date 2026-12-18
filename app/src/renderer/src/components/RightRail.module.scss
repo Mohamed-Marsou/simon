@@ -6,7 +6,7 @@
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; p { margin: 0; } code { font-family: var(--mono); color: var(--dim); } small { color: var(--dim); } }
 .ask { border-color: var(--warn); }
 .h { display: flex; justify-content: space-between; align-items: center; gap: 8px; span:first-child { letter-spacing: .08em; color: var(--dim); font-weight: 600; font-size: 12px; } }
-.tag { display: inline-flex; align-items: center; gap: 6px; color: var(--accent) !important; }
+.tag { display: inline-flex; align-items: center; gap: 8px; color: var(--master) !important; svg { filter: drop-shadow(0 0 6px rgba(180,155,255,.6)); } }
 .seg { display: flex; gap: 3px; i { flex: 1; height: 5px; border-radius: 2px; background: var(--line); } .on { background: var(--accent); } .warnSeg { background: var(--warn); } }
 .warnText { color: var(--warn); font-weight: 600; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; button { padding: 8px; border-radius: 8px; border: 1px solid var(--line-2); background: transparent; color: var(--text); font: inherit; cursor: pointer; } }

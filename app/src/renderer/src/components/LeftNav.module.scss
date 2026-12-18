@@ -13,7 +13,9 @@
 .nav .sel { background: var(--panel-2); svg { color: var(--accent); } }
 .nav .tile { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); svg { color: var(--text); } }
 .nav .sel .tile { background: rgba(91,157,255,.14); border-color: rgba(91,157,255,.4); svg { color: var(--accent); } }
-.nav .master .tile { background: linear-gradient(135deg, rgba(91,157,255,.28), rgba(91,157,255,.08)); border-color: rgba(91,157,255,.5); svg { color: var(--accent); } }
+.nav .master .tile, .nav .master.sel .tile { background: linear-gradient(135deg, #b49bff, #6d4df0); border: 0; box-shadow: 0 3px 14px rgba(109,77,240,.5); svg { color: #fff; } }
+.nav .master { font-weight: 600; }
+.nav .masterRail { background: linear-gradient(135deg, #b49bff, #6d4df0); border-radius: 12px; box-shadow: 0 3px 14px rgba(109,77,240,.45); svg { color: #fff; } &:hover { background: linear-gradient(135deg, #c1adff, #7b5df5); } }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
 .grow { flex: 1; min-height: 12px; }
 .nav .settings { margin-top: 10px; flex: none; padding: 12px; border: 1px solid var(--line-2); background: var(--panel); border-radius: 12px; font-weight: 500; &:hover { background: var(--panel-2); } svg { color: var(--text); } }
