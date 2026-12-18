@@ -18,6 +18,9 @@ import { ProjectTab, TABS, type Tab } from './components/ProjectTabs'
 import { ProjectsPage } from './components/ProjectsPage'
 import { InboxPage } from './components/InboxPage'
 import { useInbox } from './hooks/useInbox'
+import { SettingsPage } from './components/SettingsPage'
+import { playSound, speak } from './lib/sound'
+import type { Settings } from '@shared/schema'
 import { TextDialog } from './components/TextDialog'
 import { AddStepModal } from './components/AddStepModal'
 import s from './App.module.scss'
@@ -59,6 +62,17 @@ export function App(): JSX.Element {
   }, [dictation.toggle])
   const chat = useChat(() => { void refresh() })
   const inbox = useInbox(chat.approvals, chat.tick)
+  const [settings, setSettings] = useState<Settings>({ workspaceId: 'altio', theme: 'dark', soundPack: 'soft', speakReplies: false })
+  useEffect(() => { void window.simon.settings.get().then(setSettings) }, [workspace.id])
+  useEffect(() => { document.documentElement.dataset.theme = settings.theme }, [settings.theme])
+  const changeSettings = async (p: Partial<Settings>) => setSettings(await window.simon.settings.set(p))
+  const approvalCount = chat.approvals.length
+  useEffect(() => { if (approvalCount) playSound(settings.soundPack, 'ask') }, [approvalCount])
+  useEffect(() => window.simon.chat.onEvent((e) => {
+    if (e.type !== 'done') return
+    playSound(settings.soundPack, 'done')
+    if (settings.speakReplies) void window.simon.sessions.get(e.sessionId).then((x) => { const last = x?.messages.at(-1); if (last?.role === 'assistant') speak(last.text, workspace.voiceId) })
+  }), [settings, workspace.voiceId])
   const sessionId = view.kind === 'session' ? view.id : null
   const send = async () => {
     const text = draft.trim()
@@ -99,6 +113,7 @@ export function App(): JSX.Element {
           {view.kind === 'page' ? (
             view.page === 'Projects' ? <ProjectsPage onNew={() => setNewProject(true)} onOpen={(id) => { setActiveId(id); setTab('Board'); setView({ kind: 'board' }) }} />
               : view.page === 'Inbox' ? <InboxPage items={inbox} onOpen={(i) => { if (i.projectId) { setActiveId(i.projectId); setTab('Board'); setView({ kind: 'board' }) } else if (i.sessionId) { setView({ kind: 'session', id: i.sessionId, agentId: i.agentId ?? 'master' }) } }} />
+              : view.page === 'Settings' ? <SettingsPage settings={settings} onSettings={(x) => void changeSettings(x)} />
               : <div className={s.head}><h1>{view.page}</h1><span>Not built yet.</span></div>
           ) : view.kind === 'board' ? <>
             <div className={s.head}><h1>{project?.name ?? workspace.name}</h1>

@@ -20,6 +20,14 @@ export const WorkspaceSchema = z.object({
 })
 export type Workspace = z.infer<typeof WorkspaceSchema>
 
+export const SettingsSchema = z.object({
+  workspaceId: z.string().default('altio'),
+  theme: z.enum(['dark', 'light']).default('dark'),
+  soundPack: z.enum(['off', 'soft', 'chime']).default('soft'),
+  speakReplies: z.boolean().default(false)
+})
+export type Settings = z.infer<typeof SettingsSchema>
+
 export const StepSchema = z.object({
   id: z.string(),
   title: z.string(),

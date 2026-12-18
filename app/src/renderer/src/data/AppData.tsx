@@ -32,6 +32,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     const [d, ss] = await Promise.all([window.simon.data.load(), window.simon.sessions.list()])
     setWorkspace(d.workspace); setProjects(d.projects); setSessions(ss)
+    document.documentElement.style.setProperty('--accent', d.workspace.id === 'altio' ? '' : d.workspace.accent)
     setActiveId((cur) => (cur && d.projects.some((p) => p.id === cur) ? cur : d.projects[d.projects.length - 1]?.id ?? null))
     setReady(true)
   }, [])

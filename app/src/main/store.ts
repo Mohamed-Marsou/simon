@@ -1,8 +1,8 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import { ProjectSchema, SessionSchema, WorkspaceSchema } from '../shared/schema'
-import type { ProjectEvent, StepActionName, Message, PlanProposal, Project, Session, SessionSummary, Step, Workspace } from '../shared/schema'
+import { ProjectSchema, SessionSchema, SettingsSchema, WorkspaceSchema } from '../shared/schema'
+import type { Settings, ProjectEvent, StepActionName, Message, PlanProposal, Project, Session, SessionSummary, Step, Workspace } from '../shared/schema'
 import { SEED_WORKSPACE } from '../shared/seed'
 
 export const newId = (): string => randomUUID().slice(0, 8)
@@ -21,8 +21,52 @@ export function slugify(name: string): string {
 
 // Plain files: <root>/workspaces/<ws>/{workspace.json, projects/<id>/{project.json, plan.md}, sessions/<id>.json}
 export class DataStore {
-  constructor(readonly root: string, readonly workspaceId = 'altio') {
+  workspaceId: string
+
+  constructor(readonly root: string, workspaceId?: string) {
+    this.workspaceId = workspaceId ?? this.settings().workspaceId
     this.ensureSeed()
+  }
+
+  // ---- app settings and workspaces
+  settings(): Settings {
+    const f = join(this.root, 'settings.json')
+    return SettingsSchema.parse(existsSync(f) ? readJson(f) : {})
+  }
+
+  saveSettings(patch: Partial<Settings>): Settings {
+    const next = SettingsSchema.parse({ ...this.settings(), ...patch })
+    mkdirSync(this.root, { recursive: true })
+    writeJson(join(this.root, 'settings.json'), next)
+    return next
+  }
+
+  listWorkspaces(): { id: string; name: string }[] {
+    const dir = join(this.root, 'workspaces')
+    return readdirSync(dir)
+      .filter((id) => existsSync(join(dir, id, 'workspace.json')))
+      .map((id) => ({ id, name: WorkspaceSchema.parse(readJson(join(dir, id, 'workspace.json'))).name }))
+  }
+
+  switchWorkspace(id: string): void {
+    if (!this.listWorkspaces().some((w) => w.id === id)) throw new Error('WORKSPACE_NOT_FOUND')
+    this.workspaceId = id
+    this.ensureSeed()
+    this.saveSettings({ workspaceId: id })
+  }
+
+  // A new workspace starts with the same placeholder agents, its own colour and no projects.
+  createWorkspace(name: string): string {
+    const clean = name.trim().slice(0, 30)
+    if (!clean) throw new Error('NAME_REQUIRED')
+    let id = slugify(clean), n = 2
+    while (existsSync(join(this.root, 'workspaces', id))) id = `${slugify(clean)}-${n++}`
+    const colours = ['#5bd69a', '#f0b45a', '#ff8fb1', '#8fd3ff']
+    const accent = colours[this.listWorkspaces().length % colours.length]
+    mkdirSync(join(this.root, 'workspaces', id), { recursive: true })
+    writeJson(join(this.root, 'workspaces', id, 'workspace.json'), { ...SEED_WORKSPACE, id, name: clean, accent })
+    this.switchWorkspace(id)
+    return id
   }
 
   private get wsDir(): string { return join(this.root, 'workspaces', this.workspaceId) }
@@ -30,6 +74,7 @@ export class DataStore {
   private sessionPath(id: string): string { return join(this.wsDir, 'sessions', `${id}.json`) }
 
   private ensureSeed(): void {
+    if (!existsSync(join(this.wsDir, 'workspace.json')) && this.workspaceId !== SEED_WORKSPACE.id) this.workspaceId = SEED_WORKSPACE.id
     mkdirSync(join(this.wsDir, 'projects'), { recursive: true })
     mkdirSync(join(this.wsDir, 'sessions'), { recursive: true })
     const f = join(this.wsDir, 'workspace.json')

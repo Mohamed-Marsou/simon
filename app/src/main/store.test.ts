@@ -62,3 +62,17 @@ describe('steps', () => {
     expect(() => store.addStep(id, 'master', 'x', true)).toThrow('BAD_STEP')
   })
 })
+
+describe('workspaces and settings', () => {
+  it('saves settings with defaults', () => {
+    expect(store.settings().theme).toBe('dark'); store.saveSettings({ theme: 'light' }); expect(store.settings().theme).toBe('light')
+  })
+  it('creates, separates and switches workspaces', () => {
+    store.createProject('Altio thing')
+    const id = store.createWorkspace('Personal')
+    expect(store.workspaceId).toBe(id); expect(store.listProjects()).toEqual([])
+    expect(new DataStore(store.root).workspaceId).toBe(id) // remembered
+    store.switchWorkspace('altio'); expect(store.listProjects()).toHaveLength(1)
+    expect(() => store.switchWorkspace('nope')).toThrow('WORKSPACE_NOT_FOUND')
+  })
+})
