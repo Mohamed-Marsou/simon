@@ -10,7 +10,7 @@
 .stopDot { width: 11px; height: 11px; border-radius: 2px; background: #fff; }
 .busy { animation: blink 1s ease-in-out infinite; }
 @keyframes blink { 50% { opacity: .3; } }
-.send { background: var(--send); color: #fff; }
+.send { background: var(--accent); color: var(--on-accent); }
 .timeWarn { display: flex; align-items: center; justify-content: center; gap: 12px; width: max-content; margin: 0 auto 8px; background: var(--panel-2); border: 1px solid var(--warn); color: var(--warn); border-radius: 999px; padding: 6px 8px 6px 16px; font-size: 13px; button { border: 0; border-radius: 999px; background: var(--warn); color: #231703; font: inherit; font-weight: 600; padding: 4px 12px; cursor: pointer; } }
 .toast { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); margin-bottom: -14px; background: var(--panel-2); border: 1px solid var(--warn); color: var(--warn); border-radius: 999px; padding: 6px 16px; font-size: 13px; white-space: nowrap; animation: rise .25s ease; }
 @keyframes rise { from { opacity: 0; transform: translate(-50%, 6px); } }
