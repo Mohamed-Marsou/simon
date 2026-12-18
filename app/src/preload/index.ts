@@ -1,9 +1,19 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { Project, Session, SessionSummary, Workspace } from '../shared/schema'
 
 export interface SttResult { ok: boolean; text?: string; error?: string }
 
 const api = {
   version: (): Promise<string> => ipcRenderer.invoke('app:version'),
+  data: {
+    load: (): Promise<{ workspace: Workspace; projects: Project[] }> => ipcRenderer.invoke('data:load'),
+    createProject: (name: string): Promise<Project> => ipcRenderer.invoke('project:create', name)
+  },
+  sessions: {
+    list: (filter?: { agentId?: string; projectId?: string | null }): Promise<SessionSummary[]> => ipcRenderer.invoke('session:list', filter),
+    get: (id: string): Promise<Session | null> => ipcRenderer.invoke('session:get', id),
+    create: (agentId: string, projectId: string | null, title?: string): Promise<Session> => ipcRenderer.invoke('session:create', agentId, projectId, title)
+  },
   stt: {
     status: (): Promise<{ installed: boolean }> => ipcRenderer.invoke('stt:status'),
     warmup: (): Promise<SttResult> => ipcRenderer.invoke('stt:warmup'),

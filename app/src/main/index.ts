@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain, session } from 'electron'
 import { join } from 'node:path'
 import { modelInstalled, transcribe, warmUp } from './stt'
+import { DataStore } from './store'
 
 // Test hook: feed a wav file to the microphone instead of a real device.
 if (process.env['SIMON_FAKE_MIC']) {
@@ -10,6 +11,8 @@ if (process.env['SIMON_FAKE_MIC']) {
 }
 
 const root = (): string => process.env['SIMON_ROOT'] ?? app.getAppPath()
+let store: DataStore
+const dataRoot = (): string => process.env['SIMON_DATA'] ?? join(app.getPath('userData'), 'data')
 
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -42,7 +45,14 @@ ipcMain.handle('stt:transcribe', async (_e, pcm: Float32Array) => {
   try { return { ok: true, text: await transcribe(root(), pcm) } } catch (e) { return { ok: false, error: (e as Error).message } }
 })
 
+ipcMain.handle('data:load', () => ({ workspace: store.workspace(), projects: store.listProjects() }))
+ipcMain.handle('project:create', (_e, name: string) => store.createProject(String(name).slice(0, 80)))
+ipcMain.handle('session:list', (_e, filter) => store.listSessions(filter ?? {}))
+ipcMain.handle('session:get', (_e, id: string) => store.getSession(id))
+ipcMain.handle('session:create', (_e, agentId: string, projectId: string | null, title?: string) => store.createSession(agentId, projectId, title))
+
 app.whenReady().then(() => {
+  store = new DataStore(dataRoot())
   // Only the microphone is allowed, and only for our own pages.
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'media'))
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media')

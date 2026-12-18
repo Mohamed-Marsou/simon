@@ -20,3 +20,12 @@ export function describeError(code: string | undefined): string {
     default: return 'Voice failed. Try again.'
   }
 }
+
+export function when(iso: string, nowMs = Date.now()): string {
+  const d = new Date(iso)
+  const days = Math.floor((nowMs - d.getTime()) / 86_400_000)
+  const hm = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
+  if (days <= 0 && new Date(nowMs).getDate() === d.getDate()) return `Today, ${hm}`
+  if (days <= 1) return 'Yesterday'
+  return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+}
