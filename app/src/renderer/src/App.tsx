@@ -12,6 +12,7 @@ import { useAppData } from './data/AppData'
 import { deriveBoard } from './lib/board'
 import { Icon } from './components/icons/Icon'
 import { useDictation } from './hooks/useDictation'
+import { useChat } from './hooks/useChat'
 import { appendText } from './lib/text'
 import s from './App.module.scss'
 
@@ -38,9 +39,20 @@ export function App(): JSX.Element {
     }
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k)
   }, [dictation.toggle])
-  const send = () => { if (!draft.trim()) return; setDraft('') } // wired to the engine in the next sprint
+  const chat = useChat(() => { void refresh() })
+  const sessionId = view.kind === 'session' ? view.id : null
+  const send = async () => {
+    const text = draft.trim()
+    if (!text) return
+    setDraft('')
+    let id = sessionId
+    if (!id) { // from the board, talk to the master brain about the current project
+      const x = await window.simon.sessions.create('master', project?.id ?? null)
+      id = x.id; await refresh(); setView({ kind: 'session', id, agentId: 'master' })
+    }
+    void chat.send(id, text)
+  }
   const board = useMemo(() => deriveBoard(project, workspace.agents), [project, workspace.agents])
-  const [version] = useState(0)
   const closePanel = useCallback(() => setPanelOpen(false), [])
   const navW = navOpen ? 244 : 64
   const railW = railWide ? 520 : 300
@@ -75,8 +87,8 @@ export function App(): JSX.Element {
             {!ready ? null : !project ? <EmptyState kind="no-project" onNew={() => setNewProject(true)} />
               : !project.hasPlan ? <EmptyState kind="no-plan" onNew={() => setNewProject(true)} />
               : <Board columns={board.columns} />}
-          </> : <SessionView sessionId={view.id} version={version} onBack={() => setView({ kind: 'board' })} />}
-          <CommandBar onHover={setGlow} draft={draft} onDraft={setDraft} onSend={send} voice={dictation.state} seconds={dictation.seconds} error={dictation.error} onVoice={dictation.toggle}
+          </> : <SessionView sessionId={view.id} version={chat.tick} streaming={chat.streams[view.id] ?? null} onBack={() => setView({ kind: 'board' })} />}
+          <CommandBar onHover={setGlow} draft={draft} onDraft={setDraft} onSend={send} voice={dictation.state} seconds={dictation.seconds} error={dictation.error ?? (chat.error ? `ENGINE:${chat.error}` : null)} onVoice={dictation.toggle} running={sessionId !== null && sessionId in chat.streams} onStop={() => sessionId && chat.stop(sessionId)}
             placeholder={view.kind === 'session' ? 'Reply' : 'Ask, or tell the master brain what to do'} />
         </main>
         <RightRail expanded={railWide} onToggle={() => setRailWide(!railWide)} approval={null} onApproval={() => undefined} />

@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { ChatEvent } from '../main/chat'
 import type { Project, Session, SessionSummary, Workspace } from '../shared/schema'
 
 export interface SttResult { ok: boolean; text?: string; error?: string }
@@ -13,6 +14,16 @@ const api = {
     list: (filter?: { agentId?: string; projectId?: string | null }): Promise<SessionSummary[]> => ipcRenderer.invoke('session:list', filter),
     get: (id: string): Promise<Session | null> => ipcRenderer.invoke('session:get', id),
     create: (agentId: string, projectId: string | null, title?: string): Promise<Session> => ipcRenderer.invoke('session:create', agentId, projectId, title)
+  },
+  chat: {
+    send: (sessionId: string, text: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('chat:send', sessionId, text),
+    stop: (sessionId: string): Promise<void> => ipcRenderer.invoke('chat:stop', sessionId),
+    running: (sessionId: string): Promise<boolean> => ipcRenderer.invoke('chat:running', sessionId),
+    onEvent: (cb: (e: ChatEvent) => void): (() => void) => {
+      const h = (_: unknown, e: ChatEvent): void => cb(e)
+      ipcRenderer.on('chat:event', h)
+      return () => ipcRenderer.removeListener('chat:event', h)
+    }
   },
   stt: {
     status: (): Promise<{ installed: boolean }> => ipcRenderer.invoke('stt:status'),

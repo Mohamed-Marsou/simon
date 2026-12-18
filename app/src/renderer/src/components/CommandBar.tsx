@@ -13,9 +13,11 @@ interface Props {
   error: string | null
   onVoice: () => void
   placeholder: string
+  running?: boolean
+  onStop?: () => void
 }
 
-export function CommandBar({ onHover, draft, onDraft, onSend, voice, seconds, error, onVoice, placeholder }: Props) {
+export function CommandBar({ onHover, draft, onDraft, onSend, voice, seconds, error, onVoice, placeholder, running, onStop }: Props) {
   const rec = voice === 'recording'
   const busy = voice === 'transcribing'
   const ph = rec ? `Listening… ${clock(seconds)}  ·  press the voice button again to stop` : busy ? 'Transcribing…' : placeholder
@@ -27,7 +29,7 @@ export function CommandBar({ onHover, draft, onDraft, onSend, voice, seconds, er
           value={draft}
           disabled={busy}
           onChange={(e) => onDraft(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); onSend() } }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !running) { e.preventDefault(); onSend() } }}
           placeholder={ph}
           aria-label="Message"
         />
@@ -35,7 +37,9 @@ export function CommandBar({ onHover, draft, onDraft, onSend, voice, seconds, er
           title={rec ? 'Stop and transcribe' : 'Voice activation (Ctrl+Space)'} onClick={onVoice} disabled={busy}>
           <Icon name="voice" size={20} />
         </button>
-        <button className={`${s.round} ${s.send}`} aria-label="Send" title="Send (Enter)" onClick={onSend} disabled={!draft.trim()}><Icon name="send" size={18} /></button>
+        {running
+          ? <button className={`${s.round} ${s.send}`} aria-label="Stop" title="Stop" onClick={onStop}><Icon name="stop" size={18} /></button>
+          : <button className={`${s.round} ${s.send}`} aria-label="Send" title="Send (Enter)" onClick={onSend} disabled={!draft.trim()}><Icon name="send" size={18} /></button>}
       </div>
     </div>
   )

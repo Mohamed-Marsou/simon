@@ -1,0 +1,52 @@
+import { describe, it, expect, beforeEach } from 'vitest'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DataStore } from './store'
+import { ChatService, type ChatEvent } from './chat'
+import { MockEngine } from './engine'
+import { buildSystemPrompt } from './prompts'
+
+let store: DataStore, events: ChatEvent[], chat: ChatService
+beforeEach(() => { store = new DataStore(mkdtempSync(join(tmpdir(), 'simon-chat-'))); events = []; chat = new ChatService(store, new MockEngine(), (e) => events.push(e)) })
+
+describe('ChatService', () => {
+  it('streams a reply, saves both messages, titles the session and tracks tokens', async () => {
+    const s = store.createSession('scout', null)
+    await chat.send(s.id, 'Find competitors for a dental clinic')
+    const saved = store.getSession(s.id)!
+    expect(saved.messages.map((m) => m.role)).toEqual(['user', 'assistant'])
+    expect(saved.messages[1].text).toContain('Mock reply to: Find competitors')
+    expect(saved.title).toBe('Find competitors for a dental clinic')
+    expect(saved.tokens.input).toBe(1000); expect(saved.memoryPct).toBe(1)
+    expect(events.map((e) => e.type)).toContain('delta'); expect(events.at(-1)!.type).toBe('done')
+  })
+  it('resumes the same engine session on the second message', async () => {
+    const s = store.createSession('scout', null)
+    await chat.send(s.id, 'one'); await chat.send(s.id, 'two')
+    expect(store.getSession(s.id)!.sdkSessionId).toBe('mock-2')
+  })
+  it('can be stopped mid-reply and keeps what was said', async () => {
+    const s = store.createSession('scout', null)
+    const p = chat.send(s.id, 'slow please')
+    await new Promise((r) => setTimeout(r, 100)); chat.stop(s.id); await p
+    expect(events.at(-1)!.type).toBe('done'); expect(chat.isRunning(s.id)).toBe(false)
+    expect(store.getSession(s.id)!.messages.at(-1)!.text).toContain('[stopped]')
+  })
+  it('refuses a second message while one is running', async () => {
+    const s = store.createSession('scout', null)
+    const p = chat.send(s.id, 'slow')
+    await expect(chat.send(s.id, 'again')).rejects.toThrow('SESSION_BUSY')
+    chat.stop(s.id); await p
+  })
+})
+
+describe('buildSystemPrompt', () => {
+  it('gives agents their checklist and the plan', () => {
+    const st = new DataStore(mkdtempSync(join(tmpdir(), 'simon-p-')))
+    const w = st.workspace(); const p = st.createProject('Clinic')
+    const planned = st.applyPlan(p.id, { projectName: 'Clinic', summary: 's', checklists: { skeptic: [{ title: 'Risks ranked', required: true }] } })
+    const text = buildSystemPrompt({ workspace: w, agent: w.agents.find((a) => a.id === 'skeptic')!, project: planned, plan: st.readPlan(p.id), projects: [planned] })
+    expect(text).toContain('SK-01 [todo, required] Risks ranked'); expect(text).toContain('neutral')
+  })
+})

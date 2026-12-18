@@ -12,6 +12,8 @@ export function clock(seconds: number): string {
 }
 
 export function describeError(code: string | undefined): string {
+  if (code?.toLowerCase().includes('authenticate')) return 'Not signed in to Claude. Run: claude auth login'
+  if (code?.startsWith('ENGINE:')) return `The agent stopped: ${code.slice(7).replace(/_/g, ' ').toLowerCase()}`
   switch (code) {
     case 'MODEL_MISSING': return 'Speech model not installed. Run: npm run get-model'
     case 'NO_DESKTOP': return 'Voice works in the desktop app only.'

@@ -1,0 +1,90 @@
+import { mkdirSync } from 'node:fs'
+import type { Message } from '../shared/schema'
+import type { DataStore } from './store'
+import type { Engine } from './engine'
+import { buildSystemPrompt, toolsFor } from './prompts'
+
+export type ChatEvent =
+  | { type: 'start'; sessionId: string }
+  | { type: 'delta'; sessionId: string; text: string }
+  | { type: 'tool'; sessionId: string; summary: string }
+  | { type: 'done'; sessionId: string }
+  | { type: 'error'; sessionId: string; error: string }
+
+const CONTEXT_WINDOW = 200_000
+
+export class ChatService {
+  private running = new Map<string, AbortController>()
+  constructor(private store: DataStore, private engine: Engine, private emit: (e: ChatEvent) => void) {}
+
+  isRunning(sessionId: string): boolean { return this.running.has(sessionId) }
+
+  stop(sessionId: string): void { this.running.get(sessionId)?.abort() }
+
+  async send(sessionId: string, text: string): Promise<void> {
+    const clean = text.trim()
+    if (!clean) return
+    if (this.running.has(sessionId)) throw new Error('SESSION_BUSY')
+    const session = this.store.getSession(sessionId)
+    if (!session) throw new Error('SESSION_NOT_FOUND')
+    const ws = this.store.workspace()
+    const agent = ws.agents.find((a) => a.id === session.agentId)
+    if (!agent) throw new Error('AGENT_NOT_FOUND')
+    const project = session.projectId ? this.store.getProject(session.projectId) : null
+
+    this.store.addMessage(sessionId, { role: 'user', text: clean })
+    if (session.messages.length === 0) {
+      const s = this.store.getSession(sessionId)!
+      s.title = clean.length > 44 ? `${clean.slice(0, 44)}…` : clean
+      this.store.saveSession(s)
+    }
+
+    const ctl = new AbortController()
+    this.running.set(sessionId, ctl)
+    this.emit({ type: 'start', sessionId })
+    let answer = ''
+    let usage: { output: number; context: number } | null = null
+    let sdkId: string | undefined
+    const cwd = project ? this.store.projectDir(project.id) : this.store.root
+    mkdirSync(cwd, { recursive: true })
+    try {
+      await this.engine.run({
+        prompt: clean,
+        systemPrompt: buildSystemPrompt({ workspace: ws, agent, project, plan: project ? this.store.readPlan(project.id) : '', projects: this.store.listProjects() }),
+        cwd,
+        resume: session.sdkSessionId,
+        tools: toolsFor(agent),
+        signal: ctl.signal,
+        askPermission: async () => false, // approvals arrive in the next sprint
+        onEvent: (e) => {
+          if (e.type === 'text') { answer += e.text; this.emit({ type: 'delta', sessionId, text: e.text }) }
+          else if (e.type === 'tool') { this.store.addMessage(sessionId, { role: 'tool', text: e.summary }); this.emit({ type: 'tool', sessionId, summary: e.summary }) }
+          else if (e.type === 'usage') usage = { output: e.output, context: e.context }
+          else if (e.type === 'sdk-session') sdkId = e.id
+        }
+      })
+      this.finish(sessionId, answer, usage, sdkId)
+      this.emit({ type: 'done', sessionId })
+    } catch (err) {
+      const aborted = ctl.signal.aborted
+      this.finish(sessionId, answer + (aborted ? ' [stopped]' : ''), usage, sdkId)
+      if (aborted) this.emit({ type: 'done', sessionId })
+      else this.emit({ type: 'error', sessionId, error: (err as Error).message })
+    } finally {
+      this.running.delete(sessionId)
+    }
+  }
+
+  private finish(sessionId: string, answer: string, usage: { output: number; context: number } | null, sdkId?: string): void {
+    const s = this.store.getSession(sessionId)!
+    const msg: Omit<Message, 'id' | 'ts'> = { role: 'assistant', text: answer.trim() }
+    if (msg.text) { s.messages.push({ id: Math.random().toString(36).slice(2, 10), ts: new Date().toISOString(), ...msg }) }
+    if (usage) {
+      s.tokens.input += usage.context
+      s.tokens.output += usage.output
+      s.memoryPct = Math.min(100, Math.round((usage.context / CONTEXT_WINDOW) * 100))
+    }
+    if (sdkId) s.sdkSessionId = sdkId
+    this.store.saveSession(s)
+  }
+}

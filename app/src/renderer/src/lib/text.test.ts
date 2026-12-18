@@ -10,6 +10,7 @@ describe('clock', () => {
   it('formats seconds', () => { expect(clock(5)).toBe('0:05'); expect(clock(75)).toBe('1:15') })
 })
 describe('describeError', () => {
+  it('explains sign-in problems', () => expect(describeError('ENGINE:Failed to authenticate')).toContain('claude auth login'))
   it('explains a missing model', () => expect(describeError('MODEL_MISSING')).toContain('get-model'))
   it('has a fallback', () => expect(describeError(undefined)).toMatch(/failed/))
 })
