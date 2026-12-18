@@ -1,8 +1,9 @@
 import { mkdirSync } from 'node:fs'
-import type { Message } from '../shared/schema'
+import type { Message, Project } from '../shared/schema'
 import { newId, type DataStore } from './store'
 import { approvalTitle, describeTool, type Engine } from './engine'
 import { buildSystemPrompt, toolsFor } from './prompts'
+import { extractPlan } from './plan'
 
 export type ChatEvent =
   | { type: 'start'; sessionId: string }
@@ -28,6 +29,28 @@ export class ChatService {
   stop(sessionId: string): void {
     this.running.get(sessionId)?.abort()
     for (const [id, p] of this.pending) if (p.info.sessionId === sessionId) this.respond(id, false)
+  }
+
+  // Owner approves a proposed plan: it is written to the project (a new one unless the session has an empty draft).
+  approvePlan(sessionId: string, messageId: string): Project {
+    const s = this.store.getSession(sessionId)
+    const m = s?.messages.find((x) => x.id === messageId)
+    if (!s || !m?.plan || m.planState !== 'pending') throw new Error('NO_PENDING_PLAN')
+    const draft = s.projectId ? this.store.getProject(s.projectId) : null
+    const target = draft && !draft.hasPlan ? draft : this.store.createProject(m.plan.projectName)
+    const project = this.store.applyPlan(target.id, m.plan)
+    m.planState = 'approved'
+    s.projectId = project.id
+    this.store.saveSession(s)
+    return project
+  }
+
+  rejectPlan(sessionId: string, messageId: string): void {
+    const s = this.store.getSession(sessionId)
+    const m = s?.messages.find((x) => x.id === messageId)
+    if (!s || !m?.plan || m.planState !== 'pending') throw new Error('NO_PENDING_PLAN')
+    m.planState = 'rejected'
+    this.store.saveSession(s)
   }
 
   approvals(): PendingApproval[] { return [...this.pending.values()].map((p) => p.info) }
@@ -106,7 +129,12 @@ export class ChatService {
   private finish(sessionId: string, answer: string, usage: { output: number; context: number } | null, sdkId?: string): void {
     const s = this.store.getSession(sessionId)!
     const msg: Omit<Message, 'id' | 'ts'> = { role: 'assistant', text: answer.trim() }
-    if (msg.text) { s.messages.push({ id: Math.random().toString(36).slice(2, 10), ts: new Date().toISOString(), ...msg }) }
+    if (s.agentId === 'master') {
+      const { plan, display } = extractPlan(msg.text, this.store.workspace().agents.map((a) => a.id))
+      msg.text = display
+      if (plan) { msg.plan = plan; msg.planState = 'pending'; msg.chip = 'Plan ready' }
+    }
+    if (msg.text || msg.plan) { s.messages.push({ id: newId(), ts: new Date().toISOString(), ...msg }) }
     if (usage) {
       s.tokens.input += usage.context
       s.tokens.output += usage.output

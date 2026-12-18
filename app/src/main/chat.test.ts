@@ -72,6 +72,36 @@ describe('approvals and limits', () => {
   })
 })
 
+describe('master brain interview and plan', () => {
+  it('asks a question first, then proposes a plan the owner can approve', async () => {
+    const s = store.createSession('master', null)
+    await chat.send(s.id, 'I am making a website for a clinic')
+    expect(store.getSession(s.id)!.messages.at(-1)!.text).toContain('Who books appointments')
+    await chat.send(s.id, 'Reception books by phone')
+    const last = store.getSession(s.id)!.messages.at(-1)!
+    expect(last.plan?.projectName).toBe('Clinic website'); expect(last.planState).toBe('pending'); expect(last.text).not.toContain('simon-plan')
+    expect(store.listProjects()).toHaveLength(0) // nothing is created before approval
+    const project = chat.approvePlan(s.id, last.id)
+    expect(project.name).toBe('Clinic website'); expect(project.hasPlan).toBe(true)
+    expect(project.checklists.scout.map((x) => x.id)).toEqual(['SC-01', 'SC-02']); expect(project.checklists.skeptic[1].required).toBe(false)
+    expect(store.getSession(s.id)!.projectId).toBe(project.id); expect(store.getSession(s.id)!.messages.at(-1)!.planState).toBe('approved')
+    expect(() => chat.approvePlan(s.id, last.id)).toThrow('NO_PENDING_PLAN')
+  })
+  it('writes into an empty draft project instead of creating a second one', async () => {
+    const draft = store.createProject('Working title')
+    const s = store.createSession('master', draft.id)
+    await chat.send(s.id, 'start'); await chat.send(s.id, 'go on')
+    const project = chat.approvePlan(s.id, store.getSession(s.id)!.messages.at(-1)!.id)
+    expect(project.id).toBe(draft.id); expect(store.listProjects()).toHaveLength(1); expect(project.name).toBe('Clinic website')
+  })
+  it('can reject a plan', async () => {
+    const s = store.createSession('master', null)
+    await chat.send(s.id, 'a'); await chat.send(s.id, 'b')
+    const id = store.getSession(s.id)!.messages.at(-1)!.id
+    chat.rejectPlan(s.id, id); expect(store.getSession(s.id)!.messages.at(-1)!.planState).toBe('rejected'); expect(store.listProjects()).toHaveLength(0)
+  })
+})
+
 describe('buildSystemPrompt', () => {
   it('gives agents their checklist and the plan', () => {
     const st = new DataStore(mkdtempSync(join(tmpdir(), 'simon-p-')))
