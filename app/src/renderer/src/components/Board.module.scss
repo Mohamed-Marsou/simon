@@ -19,3 +19,6 @@
 .actions { display: flex; gap: 8px; margin-top: 10px; button { background: var(--panel-2); color: var(--text); border: 1px solid var(--line-2); border-radius: 8px; padding: 6px 12px; cursor: pointer; font: inherit; } }
 .primary { background: var(--accent) !important; color: var(--on-accent) !important; border-color: var(--accent) !important; font-weight: 600; }
 .ghost { background: transparent !important; border-color: transparent !important; color: var(--dim) !important; }
+
+.reopen { display: none; margin-top: 6px; background: none; border: 0; color: var(--dim); font: inherit; font-size: 12px; cursor: pointer; padding: 0; }
+.step:hover .reopen { display: block; }

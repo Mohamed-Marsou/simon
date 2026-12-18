@@ -30,6 +30,15 @@ export const StepSchema = z.object({
 })
 export type Step = z.infer<typeof StepSchema>
 
+export const EventSchema = z.object({
+  ts: z.string(),
+  type: z.enum(['plan', 'confirm', 'skip', 'revise', 'reopen', 'add-step', 'handoff']),
+  stepId: z.string().optional(),
+  text: z.string()
+})
+export type ProjectEvent = z.infer<typeof EventSchema>
+export type StepActionName = 'confirm' | 'skip' | 'revise' | 'reopen'
+
 export const ProjectSchema = z.object({
   id: z.string(),
   name: z.string(),

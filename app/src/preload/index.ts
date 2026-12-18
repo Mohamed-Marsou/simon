@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { ChatEvent, PendingApproval } from '../main/chat'
-import type { Project, Session, SessionSummary, Workspace } from '../shared/schema'
+import type { ProjectEvent, StepActionName, Project, Session, SessionSummary, Workspace } from '../shared/schema'
 
 export interface SttResult { ok: boolean; text?: string; error?: string }
 
@@ -9,6 +9,11 @@ const api = {
   data: {
     load: (): Promise<{ workspace: Workspace; projects: Project[] }> => ipcRenderer.invoke('data:load'),
     createProject: (name: string): Promise<Project> => ipcRenderer.invoke('project:create', name)
+  },
+  steps: {
+    action: (projectId: string, stepId: string, action: StepActionName, text?: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('step:action', projectId, stepId, action, text),
+    add: (projectId: string, agentId: string, title: string, required: boolean): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('step:add', projectId, agentId, title, required),
+    events: (projectId: string): Promise<ProjectEvent[]> => ipcRenderer.invoke('project:events', projectId)
   },
   sessions: {
     list: (filter?: { agentId?: string; projectId?: string | null }): Promise<SessionSummary[]> => ipcRenderer.invoke('session:list', filter),
