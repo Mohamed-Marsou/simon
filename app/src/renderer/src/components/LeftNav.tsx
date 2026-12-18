@@ -5,7 +5,7 @@ import s from './LeftNav.module.scss'
 
 const nav: [UiIcon, string][] = [['home', 'Home'], ['folder', 'Projects'], ['inbox', 'Inbox'], ['analytics', 'Analytics'], ['plug', 'Connectors']]
 
-export function LeftNav({ open, onToggle, onAddAgent, onAgent, active, onHome, onNewProject }: { open: boolean; onToggle: () => void; onAddAgent: () => void; onAgent: (id: string) => void; active: string | null; onHome: () => void; onNewProject: () => void }) {
+export function LeftNav({ open, onToggle, onAddAgent, onAgent, active, onHome, onNewProject, page, onPage }: { open: boolean; onToggle: () => void; onAddAgent: () => void; onAgent: (id: string) => void; active: string | null; onHome: () => void; onNewProject: () => void; page: string; onPage: (p: string) => void }) {
   const { workspace, projects, active: project, setActiveId } = useAppData()
   const agents = workspace.agents.filter((a) => a.id !== 'master')
   const counts = (id: string): string => { const st = project?.checklists[id]; return st ? `${st.filter((x) => x.state === 'done').length}/${st.length}` : '' }
@@ -13,12 +13,12 @@ export function LeftNav({ open, onToggle, onAddAgent, onAgent, active, onHome, o
     <nav className={`${s.nav} ${s.rail}`}>
       <button className={s.toggle} onClick={onToggle} title="Open sidebar (Ctrl+B)"><Icon name="sidebar" /></button>
       <span className={s.dot} />
-      {nav.map(([i, n]) => <button key={n} title={n} onClick={n === 'Home' ? onHome : undefined} className={n === 'Home' ? s.sel : ''}><Icon name={i} /></button>)}
+      {nav.map(([i, n]) => <button key={n} title={n} onClick={() => (n === 'Home' ? onHome() : onPage(n))} className={n === page ? s.sel : ''}><Icon name={i} /></button>)}
       <i className={s.sep} />
       <button title="Master brain" className={`${s.masterRail} ${active === 'master' ? s.sel : ''}`} onClick={() => onAgent('master')}><Icon name="master" /></button>
       {agents.map((a) => <button key={a.id} title={a.name} onClick={() => onAgent(a.id)} className={a.id === active ? s.sel : ''}><Icon agent={a.icon} /></button>)}
       <div className={s.grow} />
-      <button title="Settings" className={s.settingsRail}><Icon name="settings" /></button>
+      <button title="Settings" className={s.settingsRail} onClick={() => onPage('Settings')}><Icon name="settings" /></button>
     </nav>
   )
   return (
@@ -28,7 +28,7 @@ export function LeftNav({ open, onToggle, onAddAgent, onAgent, active, onHome, o
         <button className={s.toggle} onClick={onToggle} title="Collapse sidebar (Ctrl+B)"><Icon name="sidebar" /></button>
       </div>
       <div className={s.scrollArea}>
-      {nav.map(([i, n]) => <button key={n} onClick={n === 'Home' ? onHome : undefined} className={n === 'Home' && !active ? s.sel : ''}><Icon name={i} />{n}{n === 'Projects' && <small>{projects.length || ''}</small>}</button>)}
+      {nav.map(([i, n]) => <button key={n} onClick={() => (n === 'Home' ? onHome() : onPage(n))} className={n === page && !active ? s.sel : ''}><Icon name={i} />{n}{n === 'Projects' && <small>{projects.length || ''}</small>}</button>)}
       <h5>Projects <button className={s.mini} title="New project" aria-label="New project" onClick={onNewProject}><Icon name="plus" size={14} /></button></h5>
       {projects.length === 0 && <p className={s.none}>No projects yet</p>}
       {projects.map((p) => { const pct = deriveBoard(p, workspace.agents).progress.pct; return <button key={p.id} className={p.id === project?.id && !active ? s.sel : ''} onClick={() => { setActiveId(p.id); onHome() }}><Ring pct={pct} />{p.name}<small>{pct}</small></button> })}
@@ -36,7 +36,7 @@ export function LeftNav({ open, onToggle, onAddAgent, onAgent, active, onHome, o
       <button className={`${s.master} ${active === 'master' ? s.sel : ''}`} onClick={() => onAgent('master')}><span className={s.tile}><Icon name="master" size={16} /></span>Master brain</button>
       {agents.map((a) => <button key={a.id} onClick={() => onAgent(a.id)} className={a.id === active ? s.sel : ''}><span className={s.tile}><Icon agent={a.icon} size={16} /></span>{a.name}<small>{counts(a.id)}</small></button>)}
       </div>
-      <button className={s.settings}><Icon name="settings" />Settings</button>
+      <button className={s.settings} onClick={() => onPage('Settings')}><Icon name="settings" />Settings</button>
     </nav>
   )
 }

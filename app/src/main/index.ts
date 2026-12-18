@@ -56,6 +56,8 @@ const guard = <T>(fn: () => T): { ok: true; value: T } | { ok: false; error: str
 ipcMain.handle('step:action', (_e, pid: string, sid: string, action, text?: string) => guard(() => store.stepAction(pid, sid, action, text)))
 ipcMain.handle('step:add', (_e, pid: string, agentId: string, title: string, required: boolean) => guard(() => store.addStep(pid, agentId, title, required)))
 ipcMain.handle('project:events', (_e, pid: string) => store.events(pid))
+ipcMain.handle('project:docs', (_e, pid: string) => ({ notes: store.readNotes(pid), plan: store.readPlan(pid), handoffs: store.readHandoffs(pid) }))
+ipcMain.handle('project:notes', (_e, pid: string, text: string) => guard(() => store.saveNotes(pid, String(text))))
 ipcMain.handle('session:list', (_e, filter) => store.listSessions(filter ?? {}))
 ipcMain.handle('session:get', (_e, id: string) => store.getSession(id))
 ipcMain.handle('session:create', (_e, agentId: string, projectId: string | null, title?: string) => store.createSession(agentId, projectId, title))

@@ -1,0 +1,33 @@
+import { useEffect, useState } from 'react'
+import type { ProjectEvent } from '@shared/schema'
+import { useAppData } from '../data/AppData'
+import { when } from '../lib/text'
+import s from './Pages.module.scss'
+
+export type Tab = 'Board' | 'Timeline' | 'Sessions' | 'Notes' | 'Decisions'
+export const TABS: Tab[] = ['Board', 'Timeline', 'Sessions', 'Notes', 'Decisions']
+
+export function ProjectTab({ tab, projectId, onOpenSession }: { tab: Exclude<Tab, 'Board'>; projectId: string; onOpenSession: (id: string, agentId: string) => void }) {
+  const { workspace, sessions } = useAppData()
+  const [events, setEvents] = useState<ProjectEvent[]>([])
+  const [docs, setDocs] = useState<{ notes: string; plan: string; handoffs: string } | null>(null)
+  useEffect(() => {
+    setDocs(null)
+    void window.simon.steps.events(projectId).then((e) => setEvents([...e].reverse()))
+    void window.simon.data.docs(projectId).then(setDocs)
+  }, [projectId, tab])
+  const list = tab === 'Decisions' ? events.filter((e) => e.type === 'plan' || e.type === 'skip' || e.type === 'revise') : events
+  if (tab === 'Sessions') {
+    const mine = sessions.filter((x) => x.projectId === projectId)
+    return <div className={s.page}>{mine.length === 0 && <p className={s.dim}>No sessions for this project yet.</p>}
+      {mine.map((x) => <button key={x.id} className={s.row} onClick={() => onOpenSession(x.id, x.agentId)}>
+        <b>{x.title}</b><span>{workspace.agents.find((a) => a.id === x.agentId)?.name}</span><small>{when(x.updatedAt)} · {x.messageCount} msgs</small></button>)}</div>
+  }
+  if (tab === 'Notes') return <div className={s.page}>
+    {docs && <textarea key={projectId} className={s.notes} defaultValue={docs.notes} placeholder="Your notes for this project. Saved when you click away." aria-label="Project notes" onBlur={(e) => void window.simon.data.saveNotes(projectId, e.target.value)} />}
+    {docs?.plan && <details><summary>plan.md</summary><pre>{docs.plan}</pre></details>}
+    {docs?.handoffs && <details open><summary>Handoff notes</summary><pre>{docs.handoffs}</pre></details>}
+  </div>
+  return <div className={s.page}>{list.length === 0 && <p className={s.dim}>Nothing yet.</p>}
+    {list.map((e, i) => <div key={i} className={s.row}><b>{e.stepId ? `${e.stepId} · ` : ''}{e.text}</b><span className={s.tag}>{e.type}</span><small>{when(e.ts)}</small></div>)}</div>
+}

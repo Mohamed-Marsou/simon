@@ -8,6 +8,8 @@ const api = {
   version: (): Promise<string> => ipcRenderer.invoke('app:version'),
   data: {
     load: (): Promise<{ workspace: Workspace; projects: Project[] }> => ipcRenderer.invoke('data:load'),
+    docs: (projectId: string): Promise<{ notes: string; plan: string; handoffs: string }> => ipcRenderer.invoke('project:docs', projectId),
+    saveNotes: (projectId: string, text: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('project:notes', projectId, text),
     createProject: (name: string): Promise<Project> => ipcRenderer.invoke('project:create', name)
   },
   agents: {
