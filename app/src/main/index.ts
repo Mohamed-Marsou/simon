@@ -76,6 +76,7 @@ ipcMain.handle('session:fresh', async (_e, id: string) => {
   try { return { ok: true, session: await chat.freshSession(id) } } catch (e) { return { ok: false, error: (e as Error).message } }
 })
 ipcMain.handle('agent:add', (_e, name: string, icon: string, role?: string) => guard(() => store.addAgent(name, icon, role)))
+ipcMain.handle('inbox:list', () => chat.inbox())
 ipcMain.handle('approval:list', () => chat.approvals())
 ipcMain.handle('approval:respond', (_e, id: string, allow: boolean) => chat.respond(id, Boolean(allow)))
 ipcMain.handle('limits:get', () => store.getLimits())
