@@ -58,6 +58,9 @@ ipcMain.handle('chat:send', async (_e, sessionId: string, text: string) => {
   try { await chat.send(sessionId, String(text)); return { ok: true } } catch (e) { return { ok: false, error: (e as Error).message } }
 })
 ipcMain.handle('chat:stop', (_e, sessionId: string) => chat.stop(sessionId))
+ipcMain.handle('approval:list', () => chat.approvals())
+ipcMain.handle('approval:respond', (_e, id: string, allow: boolean) => chat.respond(id, Boolean(allow)))
+ipcMain.handle('limits:get', () => store.getLimits())
 ipcMain.handle('chat:running', (_e, sessionId: string) => chat.isRunning(sessionId))
 
 app.whenReady().then(() => {

@@ -96,6 +96,16 @@ export class DataStore {
     return next
   }
 
+  // ---- plan usage limits reported by the engine
+  getLimits(): Record<string, { utilization: number; resetsAt?: number }> {
+    const f = join(this.root, 'limits.json')
+    return existsSync(f) ? (readJson(f) as Record<string, { utilization: number; resetsAt?: number }>) : {}
+  }
+
+  saveLimit(kind: string, v: { utilization: number; resetsAt?: number }): void {
+    writeJson(join(this.root, 'limits.json'), { ...this.getLimits(), [kind]: v })
+  }
+
   // ---- sessions
   listSessions(filter: { agentId?: string; projectId?: string | null } = {}): SessionSummary[] {
     const dir = join(this.wsDir, 'sessions')

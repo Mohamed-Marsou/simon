@@ -91,7 +91,7 @@ export function App(): JSX.Element {
           <CommandBar onHover={setGlow} draft={draft} onDraft={setDraft} onSend={send} voice={dictation.state} seconds={dictation.seconds} error={dictation.error ?? (chat.error ? `ENGINE:${chat.error}` : null)} onVoice={dictation.toggle} running={sessionId !== null && sessionId in chat.streams} onStop={() => sessionId && chat.stop(sessionId)}
             placeholder={view.kind === 'session' ? 'Reply' : 'Ask, or tell the master brain what to do'} />
         </main>
-        <RightRail expanded={railWide} onToggle={() => setRailWide(!railWide)} approval={null} onApproval={() => undefined} />
+        <RightRail expanded={railWide} onToggle={() => setRailWide(!railWide)} approval={chat.approvals[0] ? { id: chat.approvals[0].id, agentName: chat.approvals[0].agentName, title: chat.approvals[0].title, detail: chat.approvals[0].detail } : null} onApproval={chat.respond} limits={chat.limits} />
       </div>
       <AgentPanel agentId={panelAgent} open={panelOpen} left={navW} onClose={closePanel}
         onOpenSession={(id) => { setView({ kind: 'session', id, agentId: panelAgent }); setPanelOpen(false) }}

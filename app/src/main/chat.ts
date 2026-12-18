@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs'
 import type { Message } from '../shared/schema'
-import type { DataStore } from './store'
-import type { Engine } from './engine'
+import { newId, type DataStore } from './store'
+import { approvalTitle, describeTool, type Engine } from './engine'
 import { buildSystemPrompt, toolsFor } from './prompts'
 
 export type ChatEvent =
@@ -10,16 +10,43 @@ export type ChatEvent =
   | { type: 'tool'; sessionId: string; summary: string }
   | { type: 'done'; sessionId: string }
   | { type: 'error'; sessionId: string; error: string }
+  | { type: 'approval'; approval: PendingApproval }
+  | { type: 'approval-closed'; id: string }
+  | { type: 'limits' }
 
 const CONTEXT_WINDOW = 200_000
 
+export interface PendingApproval { id: string; sessionId: string; agentName: string; tool: string; title: string; detail: string }
+
 export class ChatService {
   private running = new Map<string, AbortController>()
+  private pending = new Map<string, { info: PendingApproval; resolve: (ok: boolean) => void }>()
   constructor(private store: DataStore, private engine: Engine, private emit: (e: ChatEvent) => void) {}
 
   isRunning(sessionId: string): boolean { return this.running.has(sessionId) }
 
-  stop(sessionId: string): void { this.running.get(sessionId)?.abort() }
+  stop(sessionId: string): void {
+    this.running.get(sessionId)?.abort()
+    for (const [id, p] of this.pending) if (p.info.sessionId === sessionId) this.respond(id, false)
+  }
+
+  approvals(): PendingApproval[] { return [...this.pending.values()].map((p) => p.info) }
+
+  respond(id: string, allow: boolean): void {
+    const p = this.pending.get(id)
+    if (!p) return
+    this.pending.delete(id)
+    p.resolve(allow)
+    this.emit({ type: 'approval-closed', id })
+  }
+
+  private ask(sessionId: string, agentName: string, tool: string, input: Record<string, unknown>): Promise<boolean> {
+    return new Promise((resolve) => {
+      const info: PendingApproval = { id: newId(), sessionId, agentName, tool, title: approvalTitle(tool), detail: describeTool(tool, input).replace(/^\w+ (the web|a page|files?)?:? ?/i, '') || tool }
+      this.pending.set(info.id, { info, resolve })
+      this.emit({ type: 'approval', approval: info })
+    })
+  }
 
   async send(sessionId: string, text: string): Promise<void> {
     const clean = text.trim()
@@ -55,12 +82,13 @@ export class ChatService {
         resume: session.sdkSessionId,
         tools: toolsFor(agent),
         signal: ctl.signal,
-        askPermission: async () => false, // approvals arrive in the next sprint
+        askPermission: (req) => this.ask(sessionId, agent.name, req.tool, req.input),
         onEvent: (e) => {
           if (e.type === 'text') { answer += e.text; this.emit({ type: 'delta', sessionId, text: e.text }) }
           else if (e.type === 'tool') { this.store.addMessage(sessionId, { role: 'tool', text: e.summary }); this.emit({ type: 'tool', sessionId, summary: e.summary }) }
           else if (e.type === 'usage') usage = { output: e.output, context: e.context }
           else if (e.type === 'sdk-session') sdkId = e.id
+          else if (e.type === 'limits') { this.store.saveLimit(e.kind, { utilization: e.utilization, resetsAt: e.resetsAt }); this.emit({ type: 'limits' }) }
         }
       })
       this.finish(sessionId, answer, usage, sdkId)

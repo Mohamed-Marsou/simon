@@ -15,7 +15,8 @@
     "e2e": "node e2e/dictation.mjs",
     "e2e:data": "node e2e/data.mjs",
     "e2e:chat": "node e2e/chat.mjs",
-    "smoke:engine": "node scripts/engine-smoke.mjs"
+    "smoke:engine": "node scripts/engine-smoke.mjs",
+    "e2e:approvals": "node e2e/approvals.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
