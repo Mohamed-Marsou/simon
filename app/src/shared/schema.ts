@@ -15,6 +15,7 @@ export const WorkspaceSchema = z.object({
   voiceId: z.string(),
   accent: z.string().default('#5b9dff'),
   projectLimit: z.number().default(5),
+  memoryLimit: z.number().default(70),
   agents: z.array(AgentSchema)
 })
 export type Workspace = z.infer<typeof WorkspaceSchema>
@@ -76,6 +77,7 @@ export const SessionSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   sdkSessionId: z.string().optional(),
+  handoffNote: z.string().optional(),
   tokens: z.object({ input: z.number().default(0), output: z.number().default(0) }).prefault({}),
   memoryPct: z.number().default(0),
   messages: z.array(MessageSchema).default([])

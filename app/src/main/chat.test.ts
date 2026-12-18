@@ -111,3 +111,24 @@ describe('buildSystemPrompt', () => {
     expect(text).toContain('SK-01 [todo, required] Risks ranked'); expect(text).toContain('neutral')
   })
 })
+
+describe('handoffs', () => {
+  it('starts a fresh session from a note and feeds it to the agent', async () => {
+    const s = store.createSession('scout', null); await chat.send(s.id, 'hi')
+    const next = await chat.freshSession(s.id)
+    expect(next.handoffNote).toContain('Mock reply'); expect(next.messages[0].text).toContain('Note from the last session')
+    expect(next.agentId).toBe('scout'); expect(next.sdkSessionId).toBeUndefined()
+  })
+  it('gives later agents the handoff notes of earlier ones', () => {
+    const st = new DataStore(mkdtempSync(join(tmpdir(), 'simon-h-')))
+    const p = st.applyPlan(st.createProject('C').id, { projectName: 'C', summary: '', checklists: { scout: [{ title: 'A', required: true }] } })
+    st.stepAction(p.id, 'SC-01', 'confirm')
+    const w = st.workspace()
+    const text = buildSystemPrompt({ workspace: w, agent: w.agents.find((a) => a.id === 'skeptic')!, project: p, plan: '', projects: [p], handoffs: st.readHandoffs(p.id), note: 'continue at SK-02' })
+    expect(text).toContain('NOTES FROM EARLIER AGENTS'); expect(text).toContain('SC-01 A (confirmed)'); expect(text).toContain('continue at SK-02')
+  })
+  it('adds custom agents with unique ids and prefixes', () => {
+    const w = store.addAgent('Scout', 'eye'); const a = w.agents.at(-1)!
+    expect(a.id).toBe('scout-2'); expect(a.prefix).not.toBe('SC')
+  })
+})

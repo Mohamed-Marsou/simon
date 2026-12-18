@@ -100,7 +100,7 @@ export function App(): JSX.Element {
             {!ready ? null : !project ? <EmptyState kind="no-project" onNew={() => setNewProject(true)} />
               : !project.hasPlan ? <EmptyState kind="no-plan" onNew={() => setNewProject(true)} />
               : <Board columns={board.columns} hideDone={hideDone} onStep={(id, action) => { if (action === 'skip' || action === 'revise') setAsk({ stepId: id, action }); else void runStep(id, action) }} />}
-          </> : <SessionView sessionId={view.id} version={chat.tick} streaming={chat.streams[view.id] ?? null} onBack={() => setView({ kind: 'board' })} />}
+          </> : <SessionView sessionId={view.id} version={chat.tick} streaming={chat.streams[view.id] ?? null} onFresh={async () => { const r = await window.simon.chat.fresh(view.id); if (r.ok && r.session) { await refresh(); setView({ kind: 'session', id: r.session.id, agentId: r.session.agentId }) } else setNotice('Could not write the handoff note.') }} onBack={() => setView({ kind: 'board' })} />}
           <CommandBar onHover={setGlow} draft={draft} onDraft={setDraft} onSend={send} voice={dictation.state} seconds={dictation.seconds} error={dictation.error ?? (chat.error ? `ENGINE:${chat.error}` : null)} onVoice={dictation.toggle} running={sessionId !== null && sessionId in chat.streams} onStop={() => sessionId && chat.stop(sessionId)}
             placeholder={view.kind === 'session' ? 'Reply' : 'Ask, or tell the master brain what to do'} />
         </main>
@@ -115,7 +115,7 @@ export function App(): JSX.Element {
         onClose={() => setAsk(null)} onSubmit={(t) => { void runStep(ask.stepId, ask.action, t); setAsk(null) }} />}
       {addingStep && project && <AddStepModal agents={workspace.agents.filter((a) => a.id !== 'master')} onClose={() => setAddingStep(false)}
         onAdd={async (agentId, title, required) => { const r = await window.simon.steps.add(project.id, agentId, title, required); if (!r.ok) setNotice(stepError(r.error)); await refresh(); setAddingStep(false) }} />}
-      {adding && <AddAgentModal onClose={() => setAdding(false)} />}
+      {adding && <AddAgentModal onClose={() => setAdding(false)} onAdd={async (n, icon, role) => { await window.simon.agents.add(n, icon, role); await refresh(); setAdding(false) }} />}
     </div>
   )
 }

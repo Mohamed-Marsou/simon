@@ -1,0 +1,16 @@
+// Sprint 8: custom agent, 70% memory handoff to a fresh session.
+import { newData, start } from './helpers.mjs'
+const { app, page, check, say } = await start(newData())
+await page.getByRole('button', { name: 'Add agent' }).click()
+await page.getByLabel('Agent name').or(page.getByPlaceholder('Agent name')).fill('Copywriter')
+await page.getByTitle('Chat').click(); await page.getByRole('dialog').getByRole('button', { name: 'Add agent' }).click()
+await page.getByRole('button', { name: 'Copywriter' }).first().waitFor()
+await check(true, 'a custom agent with a chosen icon is added')
+await page.getByRole('button', { name: 'Copywriter' }).first().click()
+await page.getByRole('button', { name: 'New session' }).click()
+await say('bigmemory write me a headline')
+await page.getByRole('button', { name: 'Start fresh' }).click()
+await page.waitForSelector('text=Note from the last session')
+await check(true, 'memory over 70% offers a fresh session that starts from a note')
+await app.close()
+console.log('PASS')

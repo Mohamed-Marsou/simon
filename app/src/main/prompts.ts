@@ -23,9 +23,18 @@ export function projectsText(projects: Project[]): string {
   }).join('\n')
 }
 
-export interface PromptInput { workspace: Workspace; agent: AgentDef; project: Project | null; plan: string; projects: Project[] }
+export interface PromptInput { workspace: Workspace; agent: AgentDef; project: Project | null; plan: string; projects: Project[]; handoffs?: string; note?: string }
 
-export function buildSystemPrompt({ workspace, agent, project, plan, projects }: PromptInput): string {
+export function buildSystemPrompt(input: PromptInput): string {
+  const base = corePrompt(input)
+  const extra = [
+    input.handoffs && input.agent.id !== 'master' ? `NOTES FROM EARLIER AGENTS\n${input.handoffs}` : '',
+    input.note ? `NOTE FROM YOUR PREVIOUS SESSION\n${input.note}` : ''
+  ].filter(Boolean)
+  return [base, ...extra].join('\n\n')
+}
+
+function corePrompt({ workspace, agent, project, plan, projects }: PromptInput): string {
   const head = `You are ${agent.name} in the "${workspace.name}" workspace. ${agent.role}\n\n${HOUSE_RULES}`
   if (agent.id === 'master') {
     const agentIds = workspace.agents.filter((a) => a.id !== 'master').map((a) => `${a.id} (${a.name})`).join(', ')

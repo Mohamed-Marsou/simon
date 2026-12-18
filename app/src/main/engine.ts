@@ -119,7 +119,8 @@ export class MockEngine implements Engine {
     } else {
       await emit(`Mock reply to: ${a.prompt.slice(0, 80)}`)
     }
-    a.onEvent({ type: 'usage', input: 1000 * turn, output: 40, context: 1000 * turn })
+    const context = p.includes('bigmemory') ? 150_000 : 1000 * turn
+    a.onEvent({ type: 'usage', input: context, output: 40, context })
   }
 }
 

@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { AGENT_ICONS, Icon } from './icons/Icon'
 import s from './AddAgentModal.module.scss'
 
-export function AddAgentModal({ onClose }: { onClose: () => void }) {
+export function AddAgentModal({ onClose, onAdd }: { onClose: () => void; onAdd: (name: string, icon: string, role: string) => void }) {
+  const [role, setRole] = useState('')
   const [name, setName] = useState('')
   const [icon, setIcon] = useState('compass')
   return (
@@ -14,12 +15,13 @@ export function AddAgentModal({ onClose }: { onClose: () => void }) {
           <button className={s.x} onClick={onClose} aria-label="Close"><Icon name="close" /></button>
         </div>
         <input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Agent name" />
+        <input value={role} onChange={(e) => setRole(e.target.value)} placeholder="What this agent does (optional)" aria-label="Agent role" />
         <div className={s.grid}>
           {Object.entries(AGENT_ICONS).map(([id, v]) => (
             <button key={id} title={v.label} className={id === icon ? s.on : ''} onClick={() => setIcon(id)}><Icon agent={id} size={22} /></button>
           ))}
         </div>
-        <div className={s.foot}><button onClick={onClose}>Cancel</button><button className={s.primary} disabled={!name.trim()} onClick={onClose}>Add agent</button></div>
+        <div className={s.foot}><button onClick={onClose}>Cancel</button><button className={s.primary} disabled={!name.trim()} onClick={() => onAdd(name, icon, role)}>Add agent</button></div>
       </div>
     </div>
   )
