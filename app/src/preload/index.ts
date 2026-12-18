@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { ChatEvent, PendingApproval } from '../main/chat'
-import type { ProjectEvent, StepActionName, Project, Session, SessionSummary, Workspace } from '../shared/schema'
+import type { Settings, ProjectEvent, StepActionName, Project, Session, SessionSummary, Workspace } from '../shared/schema'
 
 export interface SttResult { ok: boolean; text?: string; error?: string }
 
@@ -11,6 +11,16 @@ const api = {
     docs: (projectId: string): Promise<{ notes: string; plan: string; handoffs: string }> => ipcRenderer.invoke('project:docs', projectId),
     saveNotes: (projectId: string, text: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('project:notes', projectId, text),
     createProject: (name: string): Promise<Project> => ipcRenderer.invoke('project:create', name)
+  },
+  settings: {
+    get: (): Promise<Settings> => ipcRenderer.invoke('settings:get'),
+    set: (patch: Partial<Settings>): Promise<Settings> => ipcRenderer.invoke('settings:set', patch)
+  },
+  workspaces: {
+    list: (): Promise<{ id: string; name: string }[]> => ipcRenderer.invoke('workspace:list'),
+    switch: (id: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('workspace:switch', id),
+    create: (name: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('workspace:create', name),
+    update: (patch: { voiceId?: string; projectLimit?: number; memoryLimit?: number }): Promise<{ ok: boolean }> => ipcRenderer.invoke('workspace:update', patch)
   },
   agents: {
     add: (name: string, icon: string, role?: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('agent:add', name, icon, role)

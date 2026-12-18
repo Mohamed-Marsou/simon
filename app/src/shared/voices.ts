@@ -12,7 +12,7 @@ export type Voice = z.infer<typeof VoiceSchema>
 // Two voices for now. More are added later.
 export const VOICES: Voice[] = [
   { id: 'simon', name: 'Simon', gender: 'male', description: 'Calm, strong. The default voice.', model: null },
-  { id: 'female-1', name: 'TBD', gender: 'female', description: 'Name to be picked later.', model: null }
+  { id: 'female-1', name: 'Female voice', gender: 'female', description: 'Name to be picked later.', model: null }
 ]
 
 export const DEFAULT_VOICE_ID = 'simon'

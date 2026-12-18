@@ -1,6 +1,7 @@
 import { useAppData } from '../data/AppData'
 import { deriveBoard } from '../lib/board'
 import { Icon, Ring, type UiIcon } from './icons/Icon'
+import { WorkspaceMenu } from './WorkspaceMenu'
 import s from './LeftNav.module.scss'
 
 const nav: [UiIcon, string][] = [['home', 'Home'], ['folder', 'Projects'], ['inbox', 'Inbox'], ['analytics', 'Analytics'], ['plug', 'Connectors']]
@@ -24,7 +25,7 @@ export function LeftNav({ open, onToggle, onAddAgent, onAgent, active, onHome, o
   return (
     <nav className={s.nav}>
       <div className={s.head}>
-        <span className={s.ws}><span className={s.dot} /> {workspace.name}</span>
+        <WorkspaceMenu />
         <button className={s.toggle} onClick={onToggle} title="Collapse sidebar (Ctrl+B)"><Icon name="sidebar" /></button>
       </div>
       <div className={s.scrollArea}>
