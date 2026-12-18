@@ -1,14 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { PendingApproval } from '../../../main/chat'
+
+export type Limits = Record<string, { utilization: number; resetsAt?: number }>
 
 // Tracks live replies from the engine. `tick` changes whenever saved data changed, so views reload.
 export function useChat(onSettled: () => void) {
   const [streams, setStreams] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [tick, setTick] = useState(0)
+  const [approvals, setApprovals] = useState<PendingApproval[]>([])
+  const [limits, setLimits] = useState<Limits>({})
   const settled = useRef(onSettled)
   settled.current = onSettled
 
+  useEffect(() => {
+    void window.simon.chat.approvals().then(setApprovals)
+    void window.simon.chat.limits().then(setLimits)
+  }, [])
+
   useEffect(() => window.simon.chat.onEvent((e) => {
+    if (e.type === 'approval') { setApprovals((a) => [...a.filter((x) => x.id !== e.approval.id), e.approval]); return }
+    if (e.type === 'approval-closed') { setApprovals((a) => a.filter((x) => x.id !== e.id)); return }
+    if (e.type === 'limits') { void window.simon.chat.limits().then(setLimits); return }
     if (e.type === 'start') setStreams((s) => ({ ...s, [e.sessionId]: '' }))
     else if (e.type === 'delta') setStreams((s) => ({ ...s, [e.sessionId]: (s[e.sessionId] ?? '') + e.text }))
     else if (e.type === 'tool') setTick((t) => t + 1)
@@ -27,5 +40,6 @@ export function useChat(onSettled: () => void) {
     if (!r.ok) setError(r.error ?? 'FAILED')
   }, [])
   const stop = useCallback((sessionId: string) => { void window.simon.chat.stop(sessionId) }, [])
-  return { streams, error, tick, send, stop }
+  const respond = useCallback((id: string, allow: boolean) => { void window.simon.chat.respond(id, allow) }, [])
+  return { streams, error, tick, send, stop, approvals, respond, limits }
 }

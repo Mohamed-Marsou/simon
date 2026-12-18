@@ -1,14 +1,16 @@
 import { useAppData } from '../data/AppData'
 import { deriveBoard } from '../lib/board'
 import { Icon } from './icons/Icon'
+import { untilReset } from '../lib/text'
+import type { Limits } from '../hooks/useChat'
 import s from './RightRail.module.scss'
 
 export interface Approval { id: string; agentName: string; title: string; detail: string }
 
 const k = (n: number): string => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n))
 
-export function RightRail({ expanded, onToggle, approval, onApproval }: {
-  expanded: boolean; onToggle: () => void; approval: Approval | null; onApproval: (id: string, allow: boolean) => void
+export function RightRail({ expanded, onToggle, approval, onApproval, limits }: {
+  expanded: boolean; onToggle: () => void; approval: Approval | null; onApproval: (id: string, allow: boolean) => void; limits: Limits
 }) {
   const { workspace, projects, sessions } = useAppData()
   const open = projects.length
@@ -32,7 +34,10 @@ export function RightRail({ expanded, onToggle, approval, onApproval }: {
           <code>{approval.detail}</code>
           <div className={s.two}><button className={s.primary} onClick={() => onApproval(approval.id, true)}>Allow</button><button onClick={() => onApproval(approval.id, false)}>Deny</button></div></div>}
         <div className={s.card}><div className={s.h}><span>USAGE</span><span>{k(tokens)} tokens</span></div>
-          <small>Plan limits (5-hour and weekly) appear once the engine reports them.</small></div>
+          {(['five_hour', 'seven_day'] as const).map((kind) => { const l = limits[kind]; return l
+            ? <div key={kind}><div className={s.h}><b>{kind === 'five_hour' ? '5-hour limit' : 'Weekly limit'}</b><b>{Math.round(l.utilization)}%</b></div><div className={s.meter}><i style={{ width: `${Math.min(100, l.utilization)}%` }} /></div><small>{untilReset(l.resetsAt)}</small></div>
+            : null })}
+          {!limits.five_hour && !limits.seven_day && <small>Plan limits (5-hour and weekly) appear after the first reply.</small>}</div>
         {expanded && <>
           <div className={s.card}><div className={s.h}><span>TOKENS PER AGENT</span></div>
             {perAgent.length === 0 && <small>No sessions yet.</small>}

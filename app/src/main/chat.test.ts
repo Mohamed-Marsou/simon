@@ -41,6 +41,37 @@ describe('ChatService', () => {
   })
 })
 
+describe('approvals and limits', () => {
+  it('asks before a web search and continues when allowed', async () => {
+    const s = store.createSession('scout', null)
+    const p = chat.send(s.id, 'please search for clinics')
+    await new Promise((r) => setTimeout(r, 50))
+    const pending = chat.approvals(); expect(pending).toHaveLength(1)
+    expect(pending[0]).toMatchObject({ tool: 'WebSearch', title: 'wants to search the web', agentName: 'Scout', detail: 'dental clinic online booking adoption' })
+    chat.respond(pending[0].id, true); await p
+    const msgs = store.getSession(s.id)!.messages
+    expect(msgs.some((m) => m.role === 'tool' && m.text.includes('Searched the web'))).toBe(true)
+    expect(chat.approvals()).toHaveLength(0)
+  })
+  it('respects a denial', async () => {
+    const s = store.createSession('scout', null)
+    const p = chat.send(s.id, 'search please')
+    await new Promise((r) => setTimeout(r, 50)); chat.respond(chat.approvals()[0].id, false); await p
+    const msgs = store.getSession(s.id)!.messages
+    expect(msgs.some((m) => m.role === 'tool')).toBe(false); expect(msgs.at(-1)!.text).toContain('will not search')
+  })
+  it('denies waiting approvals when the reply is stopped', async () => {
+    const s = store.createSession('scout', null)
+    const p = chat.send(s.id, 'search please')
+    await new Promise((r) => setTimeout(r, 50)); chat.stop(s.id); await p
+    expect(chat.approvals()).toHaveLength(0)
+  })
+  it('stores plan limits from the engine', async () => {
+    const s = store.createSession('scout', null); await chat.send(s.id, 'hi')
+    expect(store.getLimits().five_hour.utilization).toBe(4); expect(store.getLimits().seven_day.utilization).toBe(11)
+  })
+})
+
 describe('buildSystemPrompt', () => {
   it('gives agents their checklist and the plan', () => {
     const st = new DataStore(mkdtempSync(join(tmpdir(), 'simon-p-')))

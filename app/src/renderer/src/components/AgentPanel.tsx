@@ -39,7 +39,7 @@ export function AgentPanel({ agentId, open, left, onClose, onOpenSession, onNewS
           {mine.map((x, i) => (
             <button key={x.id} className={s.session} onClick={() => onOpenSession(x.id)}>
               <div className={s.row}><b>{x.title}</b>{i === 0 && <em>Latest</em>}</div>
-              <div className={s.row}><small>{when(x.updatedAt)} · {x.messageCount} messages</small><small>Memory {x.memoryPct}%</small></div>
+              <div className={s.row}><small>{when(x.updatedAt)} · {x.messageCount} msgs · {Math.round((x.tokens.input + x.tokens.output) / 100) / 10}k tokens</small><small>Memory {x.memoryPct}%</small></div>
               <div className={s.meter}><i className={x.memoryPct > 60 ? s.hot : ''} style={{ width: `${x.memoryPct}%` }} /></div>
             </button>
           ))}

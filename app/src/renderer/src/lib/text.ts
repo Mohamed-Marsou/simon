@@ -31,3 +31,11 @@ export function when(iso: string, nowMs = Date.now()): string {
   if (days <= 1) return 'Yesterday'
   return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 }
+
+export function untilReset(resetsAtSec: number | undefined, nowMs = Date.now()): string {
+  if (!resetsAtSec) return ''
+  const mins = Math.max(0, Math.round((resetsAtSec * 1000 - nowMs) / 60000))
+  if (mins >= 2880) return `Resets in ${Math.round(mins / 1440)} days`
+  if (mins >= 60) return `Resets in ${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m`
+  return `Resets in ${mins}m`
+}

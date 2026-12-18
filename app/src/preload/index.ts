@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { ChatEvent } from '../main/chat'
+import type { ChatEvent, PendingApproval } from '../main/chat'
 import type { Project, Session, SessionSummary, Workspace } from '../shared/schema'
 
 export interface SttResult { ok: boolean; text?: string; error?: string }
@@ -18,6 +18,9 @@ const api = {
   chat: {
     send: (sessionId: string, text: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('chat:send', sessionId, text),
     stop: (sessionId: string): Promise<void> => ipcRenderer.invoke('chat:stop', sessionId),
+    approvals: (): Promise<PendingApproval[]> => ipcRenderer.invoke('approval:list'),
+    respond: (id: string, allow: boolean): Promise<void> => ipcRenderer.invoke('approval:respond', id, allow),
+    limits: (): Promise<Record<string, { utilization: number; resetsAt?: number }>> => ipcRenderer.invoke('limits:get'),
     running: (sessionId: string): Promise<boolean> => ipcRenderer.invoke('chat:running', sessionId),
     onEvent: (cb: (e: ChatEvent) => void): (() => void) => {
       const h = (_: unknown, e: ChatEvent): void => cb(e)

@@ -5,6 +5,7 @@ export type EngineEvent =
   | { type: 'tool'; summary: string } // a tool the agent used
   | { type: 'usage'; input: number; output: number; context: number }
   | { type: 'sdk-session'; id: string }
+  | { type: 'limits'; kind: 'five_hour' | 'seven_day'; utilization: number; resetsAt?: number } // plan usage, 0 to 100 %
 
 export interface PermissionRequest { tool: string; input: Record<string, unknown> }
 
@@ -74,6 +75,11 @@ export class ClaudeEngine implements Engine {
           if (b.type === 'text' && !streamed && b.text) a.onEvent({ type: 'text', text: b.text })
         }
         streamed = false
+      } else if (msg.type === 'rate_limit_event') {
+        const i = msg.rate_limit_info ?? {}
+        if ((i.rateLimitType === 'five_hour' || i.rateLimitType === 'seven_day') && typeof i.utilization === 'number') {
+          a.onEvent({ type: 'limits', kind: i.rateLimitType, utilization: i.utilization <= 1 ? i.utilization * 100 : i.utilization, resetsAt: i.resetsAt })
+        }
       } else if (msg.type === 'result') {
         if (msg.session_id) a.onEvent({ type: 'sdk-session', id: msg.session_id })
         const u = msg.usage ?? {}
@@ -95,6 +101,8 @@ export class MockEngine implements Engine {
       a.signal.addEventListener('abort', () => { clearTimeout(t); rej(new Error('ABORTED')) }, { once: true })
     })
     const emit = async (text: string): Promise<void> => { for (const w of text.split(/(?<= )/)) { a.onEvent({ type: 'text', text: w }); await wait(15) } }
+    a.onEvent({ type: 'limits', kind: 'five_hour', utilization: 4, resetsAt: Math.floor(Date.now() / 1000) + 4 * 3600 })
+    a.onEvent({ type: 'limits', kind: 'seven_day', utilization: 11, resetsAt: Math.floor(Date.now() / 1000) + 5 * 86400 })
     const p = a.prompt.toLowerCase()
     if (p.includes('search')) {
       const ok = await a.askPermission({ tool: 'WebSearch', input: { query: 'dental clinic online booking adoption' } })
@@ -112,5 +120,16 @@ export class MockEngine implements Engine {
       await emit(`Mock reply to: ${a.prompt.slice(0, 80)}`)
     }
     a.onEvent({ type: 'usage', input: 1000 * turn, output: 40, context: 1000 * turn })
+  }
+}
+
+export function approvalTitle(tool: string): string {
+  switch (tool) {
+    case 'WebSearch': return 'wants to search the web'
+    case 'WebFetch': return 'wants to read a web page'
+    case 'Write': return 'wants to write a file'
+    case 'Edit': return 'wants to edit a file'
+    case 'Bash': return 'wants to run a command'
+    default: return `wants to use ${tool}`
   }
 }
