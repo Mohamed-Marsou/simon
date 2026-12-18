@@ -1,0 +1,8 @@
+.nav { width: 244px; flex: none; border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 2px; overflow: auto; transition: width .15s;
+  button { display: flex; align-items: center; gap: 10px; background: none; border: 0; color: var(--text); font: inherit; padding: 8px 10px; border-radius: 8px; cursor: pointer; text-align: left;
+    small { margin-left: auto; color: var(--dim); font-family: var(--mono); } span { width: 16px; color: var(--dim); } }
+  h5 { margin: 14px 10px 4px; color: var(--dim); font-weight: 500; font-size: 13px; } }
+.rail { width: 64px; align-items: center; button { justify-content: center; padding: 10px; width: 40px; } }
+.sel { background: var(--panel-2) !important; }
+.ws { padding: 10px; font-weight: 600; font-size: 16px; margin-bottom: 6px; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); margin-right: 6px; }

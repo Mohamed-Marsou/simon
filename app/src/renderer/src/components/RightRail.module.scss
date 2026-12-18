@@ -1,0 +1,10 @@
+.rail { width: 300px; flex: none; border-left: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 12px; overflow: auto; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; p { margin: 0; } code { font-family: var(--mono); color: var(--dim); } small { color: var(--dim); } }
+.ok { border-color: var(--warn); }
+.h { display: flex; justify-content: space-between; align-items: center; span:first-child { letter-spacing: .08em; color: var(--dim); font-weight: 600; font-size: 12px; } }
+.seg { display: flex; gap: 3px; i { flex: 1; height: 5px; border-radius: 2px; background: var(--line); } .on { background: var(--accent); } .warnSeg { background: var(--warn); } }
+.warnText { color: var(--warn); font-weight: 600; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; button { padding: 8px; border-radius: 8px; border: 1px solid var(--line-2); background: transparent; color: var(--text); font: inherit; cursor: pointer; } }
+.primary { background: var(--accent) !important; color: var(--on-accent) !important; border-color: var(--accent) !important; font-weight: 600; }
+.meter { height: 5px; background: var(--line); border-radius: 3px; i { display: block; height: 100%; background: var(--accent); border-radius: 3px; } }
+.big { font-family: var(--mono); font-size: 26px; font-weight: 600; }

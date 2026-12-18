@@ -1,0 +1,19 @@
+:root {
+  --bg: #0a0a0d;
+  --panel: #111116;
+  --panel-2: #17171d;
+  --line: #22222a;
+  --line-2: #33333f;
+  --text: #ececf1;
+  --dim: #9a9aa8;
+  --accent: #5b9dff;
+  --on-accent: #06142b;
+  --warn: #f0b45a;
+  --bad: #ff7a7a;
+  --ok: #5bd69a;
+  --font: 'Inter', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body { background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; }

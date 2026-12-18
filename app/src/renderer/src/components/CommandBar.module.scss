@@ -1,0 +1,5 @@
+.bar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(620px, 90%); display: flex; align-items: center; gap: 10px; background: var(--panel); border: 1px solid var(--line-2); border-radius: 18px; padding: 8px 10px; }
+input { flex: 1; background: none; border: 0; outline: 0; color: var(--text); font: inherit; }
+.mic { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--accent); cursor: pointer; }
+.seg { display: flex; background: var(--bg); border-radius: 8px; padding: 2px; button { border: 0; background: none; color: var(--dim); padding: 6px 12px; border-radius: 6px; font: inherit; cursor: pointer; } .on { background: var(--accent); color: var(--on-accent); } }
+.send { width: 40px; height: 36px; border-radius: 8px; border: 1px solid var(--line-2); background: none; color: var(--text); cursor: pointer; }
