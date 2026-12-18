@@ -26,6 +26,10 @@ export function SettingsPage({ settings, onSettings }: { settings: Settings; onS
         <label>Healthy number of open projects<input type="number" min={1} max={20} aria-label="Project limit" defaultValue={workspace.projectLimit} key={`p${workspace.id}${workspace.projectLimit}`} onBlur={(e) => void update({ projectLimit: Number(e.target.value) })} /></label>
         <label>Offer a fresh session at memory %<input type="number" min={30} max={95} aria-label="Memory limit" defaultValue={workspace.memoryLimit} key={`m${workspace.id}${workspace.memoryLimit}`} onBlur={(e) => void update({ memoryLimit: Number(e.target.value) })} /></label>
       </section>
+      <section className={s.set}><h3>Framework for {workspace.name}</h3>
+        <p className={s.dim}>Agent instructions, rules, goals, project types and reading lists are plain files you can edit.</p>
+        <button type="button" onClick={() => void window.simon.data.openFramework()}>Open framework folder</button>
+      </section>
       <p className={s.dim}>Data is plain files on this computer. Voice dictation is English and runs offline.</p>
     </div>
   )

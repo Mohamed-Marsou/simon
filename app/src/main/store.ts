@@ -1,9 +1,11 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync, existsSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync, existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { ProjectSchema, SessionSchema, SettingsSchema, WorkspaceSchema } from '../shared/schema'
 import type { Settings, ProjectEvent, StepActionName, Message, PlanProposal, Project, Session, SessionSummary, Step, Workspace } from '../shared/schema'
 import { SEED_WORKSPACE } from '../shared/seed'
+import { loadFramework, type LoadedFramework } from './framework'
+import { progress } from './prompts'
 
 export const newId = (): string => randomUUID().slice(0, 8)
 const now = (): string => new Date().toISOString()
@@ -19,7 +21,8 @@ export function slugify(name: string): string {
   return name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'project'
 }
 
-// Plain files: <root>/workspaces/<ws>/{workspace.json, projects/<id>/{project.json, plan.md}, sessions/<id>.json}
+// Plain files: <root>/workspaces/<ws>/{workspace.json, framework/, sessions/<id>.json,
+// projects/<id>/{project.json, brief.md, brief-full.md, plan.md, status.md, notes.md, summaries/, reports/}}
 export class DataStore {
   workspaceId: string
 
@@ -99,6 +102,8 @@ export class DataStore {
     return next
   }
 
+  framework(): LoadedFramework { return loadFramework(this.wsDir, this.workspace().agents) }
+
   // ---- projects
   listProjects(): Project[] {
     const dir = join(this.wsDir, 'projects')
@@ -145,15 +150,12 @@ export class DataStore {
         id: `${agent.prefix}-${String(i + 1).padStart(2, '0')}`, title: it.title, required: it.required, state: 'todo' as const
       }))
     }
-    const lines = [`# ${plan.projectName}`, '', plan.summary, '']
-    for (const agent of ws.agents) {
-      const steps = checklists[agent.id]
-      if (!steps) continue
-      lines.push(`## ${agent.name}`, '', ...steps.map((s) => `- [ ] ${s.id} ${s.title}${s.required ? '' : ' (optional)'}`), '')
-    }
-    writeFileSync(join(this.projectDir(projectId), 'plan.md'), lines.join('\n'), 'utf8')
     const next: Project = { ...p, name: plan.projectName, hasPlan: true, checklists }
     this.saveProject(next)
+    const dir = this.projectDir(projectId)
+    writeFileSync(join(dir, 'brief.md'), `# ${plan.projectName}\n\n${plan.type ? `Type: ${plan.type}\n\n` : ''}${plan.brief || plan.summary}\n`, 'utf8')
+    if (plan.details) writeFileSync(join(dir, 'brief-full.md'), plan.details, 'utf8')
+    this.writeDocs(next)
     this.addEvent(projectId, { type: 'plan', text: `Plan approved: ${plan.projectName}` })
     return next
   }
@@ -191,7 +193,9 @@ export class DataStore {
     this.saveProject(p)
     this.addEvent(projectId, { type: action, stepId, text: why ? `${s.title}: ${why}` : s.title })
     const steps = p.checklists[agentId]
-    if (action !== 'reopen' && action !== 'revise' && steps.every((x) => !x.required || x.state !== 'todo') && !existsSync(this.handoffPath(projectId, agentId))) this.writeHandoff(p, agentId)
+    if (action === 'reopen') rmSync(this.summaryPath(projectId, agentId), { force: true })
+    else if (action !== 'revise' && steps.every((x) => !x.required || x.state !== 'todo') && !existsSync(this.summaryPath(projectId, agentId))) this.writeStepSummary(p, agentId)
+    this.writeDocs(p)
     return p
   }
 
@@ -205,28 +209,71 @@ export class DataStore {
     p.checklists[agentId] = [...list, { id, title: title.trim(), required, state: 'todo' }]
     p.hasPlan = true
     this.saveProject(p)
+    rmSync(this.summaryPath(projectId, agentId), { force: true })
+    this.writeDocs(p)
     this.addEvent(projectId, { type: 'add-step', stepId: id, text: title.trim() })
     return p
   }
 
-  // ---- handoff notes: what one agent leaves for the next
-  handoffPath(projectId: string, agentId: string): string { return join(this.projectDir(projectId), 'handoffs', `${agentId}.md`) }
+  // ---- documents: a short file to start from, long files for detail
+  summaryPath(projectId: string, agentId: string): string { return join(this.projectDir(projectId), 'summaries', `${agentId}.md`) }
 
-  writeHandoff(p: Project, agentId: string): void {
+  private writeIn(projectId: string, folder: string, name: string, text: string): void {
+    const dir = join(this.projectDir(projectId), folder)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, name), text, 'utf8')
+  }
+
+  // plan.md (ticked checklist) and status.md (where we are) are rebuilt after every change.
+  writeDocs(p: Project): void {
+    const agents = this.workspace().agents.filter((a) => p.checklists[a.id])
+    const box = { todo: ' ', done: 'x', skipped: '-' }
+    const plan = [`# ${p.name}`, '']
+    for (const a of agents) plan.push(`## ${a.name}`, '', ...p.checklists[a.id].map((s) => `- [${box[s.state]}] ${s.id} ${s.title}${s.required ? '' : ' (optional)'}`), '')
+    writeFileSync(join(this.projectDir(p.id), 'plan.md'), plan.join('\n'), 'utf8')
+    const { done, total, pct } = progress(p)
+    const current = agents.find((a) => p.checklists[a.id].some((s) => s.state === 'todo'))
+    const step = current && p.checklists[current.id].find((s) => s.state === 'todo')
+    const where = current && step ? `Now: ${current.name}, ${step.id} ${step.title}` : 'All steps are closed.'
+    writeFileSync(join(this.projectDir(p.id), 'status.md'), `# Where we are\n\n${pct}% (${done} of ${total} steps)\n${where}\n`, 'utf8')
+  }
+
+  // Fallback summary from the checklist. The agent's own summary replaces it when it can write one.
+  writeStepSummary(p: Project, agentId: string): void {
     const agent = this.workspace().agents.find((a) => a.id === agentId)
     if (!agent) return
-    const lines = [`# Handoff from ${agent.name}`, '']
+    const lines = [`# Summary from ${agent.name}`, '']
     for (const s of p.checklists[agentId]) {
       const state = s.state === 'done' ? 'confirmed' : s.state === 'skipped' ? `skipped: ${s.skipReason}` : 'left open (optional)'
       lines.push(`- ${s.id} ${s.title} (${state})${s.note ? ` Note: ${s.note}` : ''}`)
     }
-    mkdirSync(join(this.projectDir(p.id), 'handoffs'), { recursive: true })
-    writeFileSync(this.handoffPath(p.id, agentId), lines.join('\n'), 'utf8')
+    this.writeIn(p.id, 'summaries', `${agentId}.md`, lines.join('\n'))
     this.addEvent(p.id, { type: 'handoff', text: `${agent.name} finished; notes passed on` })
   }
 
-  readHandoffs(projectId: string): string {
-    return this.workspace().agents.map((a) => this.handoffPath(projectId, a.id)).filter(existsSync).map((f) => readFileSync(f, 'utf8')).join('\n\n')
+  writeAgentHandoff(projectId: string, agentId: string, summary: string, report: string): void {
+    const name = this.workspace().agents.find((a) => a.id === agentId)?.name ?? agentId
+    if (summary) this.writeIn(projectId, 'summaries', `${agentId}.md`, `# Summary from ${name}\n\n${summary}\n`)
+    // Never overwrite a report the agent saved itself during the work.
+    if (report && !existsSync(join(this.projectDir(projectId), 'reports', `${agentId}.md`))) this.writeIn(projectId, 'reports', `${agentId}.md`, report)
+  }
+
+  readSummaries(projectId: string, agentIds?: string[]): string {
+    const ids = agentIds ?? this.workspace().agents.map((a) => a.id)
+    return ids.map((id) => this.summaryPath(projectId, id)).filter(existsSync).map((f) => readFileSync(f, 'utf8')).join('\n\n')
+  }
+
+  // Every document of a project, by path relative to its folder.
+  listDocs(projectId: string): string[] {
+    if (!this.getProject(projectId)) return []
+    const dir = this.projectDir(projectId)
+    const top = ['brief.md', 'brief-full.md', 'status.md', 'plan.md', 'notes.md'].filter((f) => existsSync(join(dir, f)))
+    const sub = ['summaries', 'reports'].flatMap((d) => (existsSync(join(dir, d)) ? readdirSync(join(dir, d)).filter((f) => f.endsWith('.md')).map((f) => `${d}/${f}`) : []))
+    return [...top, ...sub]
+  }
+
+  readDoc(projectId: string, name: string): string {
+    return this.listDocs(projectId).includes(name) ? readFileSync(join(this.projectDir(projectId), name), 'utf8') : ''
   }
 
   // ---- plan usage limits reported by the engine

@@ -61,6 +61,9 @@ export type Project = z.infer<typeof ProjectSchema>
 export const PlanProposalSchema = z.object({
   projectName: z.string().min(1),
   summary: z.string().default(''),
+  type: z.string().optional(),
+  brief: z.string().optional(), // short: every agent reads it
+  details: z.string().optional(), // long: opened only when needed
   checklists: z.record(z.string(), z.array(z.object({ title: z.string().min(1), required: z.boolean().default(true) }))).default({})
 })
 export type PlanProposal = z.infer<typeof PlanProposalSchema>

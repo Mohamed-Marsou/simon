@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, session } from 'electron'
+import { app, BrowserWindow, ipcMain, session, shell } from 'electron'
 import { join } from 'node:path'
 import { modelInstalled, transcribe, warmUp } from './stt'
 import { DataStore } from './store'
@@ -54,10 +54,12 @@ ipcMain.handle('project:create', (_e, name: string) => store.createProject(Strin
 const guard = <T>(fn: () => T): { ok: true; value: T } | { ok: false; error: string } => {
   try { return { ok: true, value: fn() } } catch (e) { return { ok: false, error: (e as Error).message } }
 }
-ipcMain.handle('step:action', (_e, pid: string, sid: string, action, text?: string) => guard(() => store.stepAction(pid, sid, action, text)))
+ipcMain.handle('step:action', (_e, pid: string, sid: string, action, text?: string) => guard(() => chat.stepAction(pid, sid, action, text)))
 ipcMain.handle('step:add', (_e, pid: string, agentId: string, title: string, required: boolean) => guard(() => store.addStep(pid, agentId, title, required)))
 ipcMain.handle('project:events', (_e, pid: string) => store.events(pid))
-ipcMain.handle('project:docs', (_e, pid: string) => ({ notes: store.readNotes(pid), plan: store.readPlan(pid), handoffs: store.readHandoffs(pid) }))
+ipcMain.handle('project:docs', (_e, pid: string) => ({ notes: store.readNotes(pid), files: store.listDocs(pid).filter((f) => f !== 'notes.md').map((name) => ({ name, text: store.readDoc(pid, name) })) }))
+ipcMain.handle('project:folder', (_e, pid: string) => { if (store.getProject(pid)) void shell.openPath(store.projectDir(pid)) })
+ipcMain.handle('framework:folder', () => { void shell.openPath(store.framework().dir) })
 ipcMain.handle('project:notes', (_e, pid: string, text: string) => guard(() => store.saveNotes(pid, String(text))))
 ipcMain.handle('settings:get', () => store.settings())
 ipcMain.handle('settings:set', (_e, patch) => store.saveSettings(patch))
@@ -78,7 +80,11 @@ ipcMain.handle('chat:send', async (_e, sessionId: string, text: string) => {
 })
 ipcMain.handle('chat:stop', (_e, sessionId: string) => chat.stop(sessionId))
 ipcMain.handle('plan:approve', (_e, sessionId: string, messageId: string) => {
-  try { return { ok: true, project: chat.approvePlan(sessionId, messageId) } } catch (e) { return { ok: false, error: (e as Error).message } }
+  try {
+    const project = chat.approvePlan(sessionId, messageId)
+    setImmediate(() => void chat.handover(project.id, null)) // after the screen has the project
+    return { ok: true, project }
+  } catch (e) { return { ok: false, error: (e as Error).message } }
 })
 ipcMain.handle('plan:reject', (_e, sessionId: string, messageId: string) => {
   try { chat.rejectPlan(sessionId, messageId); return { ok: true } } catch (e) { return { ok: false, error: (e as Error).message } }

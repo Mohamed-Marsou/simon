@@ -8,8 +8,10 @@ const api = {
   version: (): Promise<string> => ipcRenderer.invoke('app:version'),
   data: {
     load: (): Promise<{ workspace: Workspace; projects: Project[] }> => ipcRenderer.invoke('data:load'),
-    docs: (projectId: string): Promise<{ notes: string; plan: string; handoffs: string }> => ipcRenderer.invoke('project:docs', projectId),
+    docs: (projectId: string): Promise<{ notes: string; files: { name: string; text: string }[] }> => ipcRenderer.invoke('project:docs', projectId),
     saveNotes: (projectId: string, text: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('project:notes', projectId, text),
+    openFolder: (projectId: string): Promise<void> => ipcRenderer.invoke('project:folder', projectId),
+    openFramework: (): Promise<void> => ipcRenderer.invoke('framework:folder'),
     createProject: (name: string): Promise<Project> => ipcRenderer.invoke('project:create', name)
   },
   settings: {

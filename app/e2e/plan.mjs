@@ -23,10 +23,11 @@ await check(!(await page.locator('main').innerText()).includes('simon-plan'), 'r
 await check(!existsSync(join(data, 'workspaces/altio/projects/clinic-website')), 'nothing is created before approval')
 
 await page.getByRole('button', { name: 'Approve plan' }).click()
-await page.waitForSelector('text=Approved. The board is ready.')
+await page.waitForSelector('text=Mock reply to: Start your first open step')
+await check(true, 'approving moves you to the first agent, which starts')
 await check(existsSync(join(data, 'workspaces/altio/projects/clinic-website/plan.md')), 'plan.md written to the project folder')
 await check(readFileSync(join(data, 'workspaces/altio/projects/clinic-website/plan.md'), 'utf8').includes('SC-01 Competitor list'), 'plan.md lists numbered steps')
-await page.getByRole('button', { name: 'Open board' }).click()
+await page.getByRole('button', { name: 'Home' }).click()
 await page.waitForSelector('h1:has-text("Clinic website")')
 await page.waitForSelector('text=0% · 0 of 5 steps · stage 1 of 3')
 await check(true, 'board shows 0% · 0 of 5 steps · stage 1 of 3 (the optional step is counted)')

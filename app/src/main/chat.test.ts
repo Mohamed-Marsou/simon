@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { DataStore } from './store'
 import { ChatService, type ChatEvent } from './chat'
 import { MockEngine } from './engine'
-import { buildSystemPrompt } from './prompts'
+import { buildSystemPrompt, KICKOFF } from './prompts'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 
 let store: DataStore, events: ChatEvent[], chat: ChatService
 beforeEach(() => { store = new DataStore(mkdtempSync(join(tmpdir(), 'simon-chat-'))); events = []; chat = new ChatService(store, new MockEngine(), (e) => events.push(e)) })
@@ -107,7 +108,7 @@ describe('buildSystemPrompt', () => {
     const st = new DataStore(mkdtempSync(join(tmpdir(), 'simon-p-')))
     const w = st.workspace(); const p = st.createProject('Clinic')
     const planned = st.applyPlan(p.id, { projectName: 'Clinic', summary: 's', checklists: { skeptic: [{ title: 'Risks ranked', required: true }] } })
-    const text = buildSystemPrompt({ workspace: w, agent: w.agents.find((a) => a.id === 'skeptic')!, project: planned, plan: st.readPlan(p.id), projects: [planned] })
+    const text = buildSystemPrompt({ workspace: w, agent: w.agents.find((a) => a.id === 'skeptic')!, project: planned, projects: [planned], rules: st.framework().rules, role: 'r' })
     expect(text).toContain('SK-01 [todo, required] Risks ranked'); expect(text).toContain('neutral')
   })
 })
@@ -124,11 +125,71 @@ describe('handoffs', () => {
     const p = st.applyPlan(st.createProject('C').id, { projectName: 'C', summary: '', checklists: { scout: [{ title: 'A', required: true }] } })
     st.stepAction(p.id, 'SC-01', 'confirm')
     const w = st.workspace()
-    const text = buildSystemPrompt({ workspace: w, agent: w.agents.find((a) => a.id === 'skeptic')!, project: p, plan: '', projects: [p], handoffs: st.readHandoffs(p.id), note: 'continue at SK-02' })
+    const text = buildSystemPrompt({ workspace: w, agent: w.agents.find((a) => a.id === 'skeptic')!, project: p, projects: [p], rules: '', role: '', summaries: st.readSummaries(p.id), note: 'continue at SK-02' })
     expect(text).toContain('NOTES FROM EARLIER AGENTS'); expect(text).toContain('SC-01 A (confirmed)'); expect(text).toContain('continue at SK-02')
   })
   it('adds custom agents with unique ids and prefixes', () => {
     const w = store.addAgent('Scout', 'eye'); const a = w.agents.at(-1)!
     expect(a.id).toBe('scout-2'); expect(a.prefix).not.toBe('SC')
+  })
+})
+
+describe('framework: folders, hand-over and low token use', () => {
+  const approve = async (): Promise<string> => {
+    const s = store.createSession('master', null)
+    await chat.send(s.id, 'a'); await chat.send(s.id, 'b')
+    return chat.approvePlan(s.id, store.getSession(s.id)!.messages.at(-1)!.id).id
+  }
+  const settle = (): Promise<unknown> => new Promise((r) => setTimeout(r, 600))
+  const spy = (): { systemPrompt: string; prompt: string }[] => {
+    const calls: { systemPrompt: string; prompt: string }[] = []
+    const mock = new MockEngine()
+    chat = new ChatService(store, { run: (a) => { calls.push(a); return mock.run(a) } }, (e) => events.push(e))
+    return calls
+  }
+
+  it('writes the project folder on approval', async () => {
+    const id = await approve()
+    expect(store.listDocs(id)).toEqual(['brief.md', 'brief-full.md', 'status.md', 'plan.md'])
+    expect(store.readDoc(id, 'brief.md')).toContain('online booking')
+    expect(store.readDoc(id, 'status.md')).toContain('Now: Scout, SC-01')
+    expect(store.readDoc(id, '../../workspace.json')).toBe('')
+  })
+  it('opens the first agent, then hands over with a summary and a report', async () => {
+    const calls = spy()
+    const id = await approve()
+    await chat.handover(id, null)
+    expect(events.find((e) => e.type === 'handover')).toMatchObject({ agentId: 'scout' })
+    expect(calls.at(-1)!.prompt).toBe(KICKOFF)
+    chat.stepAction(id, 'SC-01', 'confirm'); chat.stepAction(id, 'SC-02', 'confirm')
+    await settle()
+    expect(store.readDoc(id, 'summaries/scout.md')).toContain('Mock summary')
+    expect(store.readDoc(id, 'reports/scout.md')).toContain('Mock full report')
+    expect(events.filter((e) => e.type === 'handover').at(-1)).toMatchObject({ agentId: 'skeptic' })
+    expect(readFileSync(join(store.projectDir(id), 'plan.md'), 'utf8')).toContain('- [x] SC-01')
+    const skeptic = calls.at(-1)!.systemPrompt
+    expect(skeptic).toContain('Mock summary'); expect(skeptic).toContain('reports/scout.md'); expect(skeptic).not.toContain('Mock full report')
+  })
+  it('gives an agent only the summaries on its reading list', async () => {
+    const calls = spy()
+    const id = await approve()
+    store.writeAgentHandoff(id, 'scout', 'SECRET-SCOUT', '')
+    await chat.send(store.createSession('designer', id).id, 'hello')
+    expect(calls.at(-1)!.systemPrompt).not.toContain('SECRET-SCOUT')
+    expect(calls.at(-1)!.systemPrompt).toContain('summaries/scout.md')
+  })
+  it('seeds editable framework files and uses them', async () => {
+    const calls = spy()
+    const dir = store.framework().dir
+    expect(existsSync(join(dir, 'agents', 'scout.md'))).toBe(true)
+    writeFileSync(join(dir, 'agents', 'scout.md'), 'MY OWN SCOUT RULES')
+    await chat.send(store.createSession('scout', null).id, 'hi')
+    expect(calls.at(-1)!.systemPrompt).toContain('MY OWN SCOUT RULES')
+  })
+  it('runs at most three agents at once', async () => {
+    const run = [1, 2, 3].map(() => store.createSession('scout', null))
+    const busy = run.map((s) => chat.send(s.id, 'slow'))
+    await expect(chat.send(store.createSession('scout', null).id, 'hi')).rejects.toThrow('TOO_MANY_RUNNING')
+    run.forEach((s) => chat.stop(s.id)); await Promise.all(busy)
   })
 })

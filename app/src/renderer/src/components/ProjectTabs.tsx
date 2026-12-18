@@ -4,13 +4,13 @@ import { useAppData } from '../data/AppData'
 import { when } from '../lib/text'
 import s from './Pages.module.scss'
 
-export type Tab = 'Board' | 'Timeline' | 'Sessions' | 'Notes' | 'Decisions'
-export const TABS: Tab[] = ['Board', 'Timeline', 'Sessions', 'Notes', 'Decisions']
+export type Tab = 'Board' | 'Timeline' | 'Sessions' | 'Notes' | 'Decisions' | 'Files'
+export const TABS: Tab[] = ['Board', 'Timeline', 'Sessions', 'Notes', 'Decisions', 'Files']
 
 export function ProjectTab({ tab, projectId, onOpenSession }: { tab: Exclude<Tab, 'Board'>; projectId: string; onOpenSession: (id: string, agentId: string) => void }) {
   const { workspace, sessions } = useAppData()
   const [events, setEvents] = useState<ProjectEvent[]>([])
-  const [docs, setDocs] = useState<{ notes: string; plan: string; handoffs: string } | null>(null)
+  const [docs, setDocs] = useState<{ notes: string; files: { name: string; text: string }[] } | null>(null)
   useEffect(() => {
     setDocs(null)
     void window.simon.steps.events(projectId).then((e) => setEvents([...e].reverse()))
@@ -25,8 +25,11 @@ export function ProjectTab({ tab, projectId, onOpenSession }: { tab: Exclude<Tab
   }
   if (tab === 'Notes') return <div className={s.page}>
     {docs && <textarea key={projectId} className={s.notes} defaultValue={docs.notes} placeholder="Your notes for this project. Saved when you click away." aria-label="Project notes" onBlur={(e) => void window.simon.data.saveNotes(projectId, e.target.value)} />}
-    {docs?.plan && <details><summary>plan.md</summary><pre>{docs.plan}</pre></details>}
-    {docs?.handoffs && <details open><summary>Handoff notes</summary><pre>{docs.handoffs}</pre></details>}
+  </div>
+  if (tab === 'Files') return <div className={s.page}>
+    <button className={s.row} onClick={() => void window.simon.data.openFolder(projectId)}><b>Open project folder</b></button>
+    {docs?.files.length === 0 && <p className={s.dim}>No files yet. They are written when you approve a plan.</p>}
+    {docs?.files.map((f) => <details key={f.name}><summary>{f.name}</summary><pre>{f.text}</pre></details>)}
   </div>
   return <div className={s.page}>{list.length === 0 && <p className={s.dim}>Nothing yet.</p>}
     {list.map((e, i) => <div key={i} className={s.row}><b>{e.stepId ? `${e.stepId} · ` : ''}{e.text}</b><span className={s.tag}>{e.type}</span><small>{when(e.ts)}</small></div>)}</div>

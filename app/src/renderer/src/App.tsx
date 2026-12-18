@@ -73,6 +73,12 @@ export function App(): JSX.Element {
     playSound(settings.soundPack, 'done')
     if (settings.speakReplies) void window.simon.sessions.get(e.sessionId).then((x) => { const last = x?.messages.at(-1); if (last?.role === 'assistant') speak(last.text, workspace.voiceId) })
   }), [settings, workspace.voiceId])
+  // The app moves you to the next agent when a plan is approved or a stage is finished.
+  useEffect(() => window.simon.chat.onEvent((e) => {
+    if (e.type !== 'handover') return
+    setNotice(e.text); setActiveId(e.projectId)
+    void refresh().then(() => { if (e.sessionId && e.agentId) { setPanelOpen(false); setView({ kind: 'session', id: e.sessionId, agentId: e.agentId }) } })
+  }), [refresh, setActiveId])
   const sessionId = view.kind === 'session' ? view.id : null
   const send = async () => {
     const text = draft.trim()

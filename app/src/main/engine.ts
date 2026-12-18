@@ -14,6 +14,7 @@ export interface RunArgs {
   systemPrompt: string
   cwd: string
   resume?: string
+  model?: string
   tools: string[]
   signal: AbortSignal
   onEvent: (e: EngineEvent) => void
@@ -55,6 +56,8 @@ export class ClaudeEngine implements Engine {
         cwd: a.cwd,
         ...(this.executable ? { pathToClaudeCodeExecutable: this.executable } : {}),
         resume: a.resume,
+        ...(a.model ? { model: a.model } : {}),
+        strictMcpConfig: true, // no connectors loaded into agents: they cost tokens in every message
         tools: a.tools,
         settingSources: [], // do not load the owner's personal Claude Code settings into agents
         includePartialMessages: true,
@@ -114,10 +117,12 @@ export class MockEngine implements Engine {
       a.onEvent({ type: 'tool', summary: describeTool('WebSearch', { query: 'dental clinic online booking adoption' }) })
     }
     if (p.includes('slow')) await wait(4000)
-    if (a.systemPrompt.includes('YOU ARE THE MASTER BRAIN') && !a.systemPrompt.includes('PROJECT CONTEXT')) {
+    if (a.prompt.includes('## Summary')) await emit('## Summary\nMock summary of the stage.\n## Report\nMock full report.')
+    else if (a.systemPrompt.includes('YOU ARE THE MASTER BRAIN') && !a.systemPrompt.includes('PROJECT CONTEXT')) {
       if (turn === 1) await emit('Who books appointments today, and what must the site prove in the first 10 seconds?')
       else await emit(`Clear. Here is the plan.\n\n\`\`\`simon-plan\n${JSON.stringify({
-        projectName: 'Clinic website', summary: 'A modern booking site for a dental clinic.',
+        projectName: 'Clinic website', summary: 'A modern booking site for a dental clinic.', type: 'full-website',
+        brief: 'Client: a dental clinic. Goal: online booking.', details: 'Reception books by phone today.',
         checklists: { scout: [{ title: 'Competitor list' }, { title: 'Demand evidence' }], skeptic: [{ title: 'Risks ranked' }, { title: 'Verdict', required: false }], brand: [{ title: 'Persona and brief' }] }
       })}\n\`\`\`\nApprove it to start.`)
     } else {

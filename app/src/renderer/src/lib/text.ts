@@ -12,6 +12,7 @@ export function clock(seconds: number): string {
 }
 
 export function describeError(code: string | undefined): string {
+  if (code?.includes('TOO_MANY_RUNNING')) return 'Three agents are already working. Wait for one to finish.'
   if (code?.toLowerCase().includes('authenticate')) return 'Not signed in to Claude. Run: claude auth login'
   if (code?.startsWith('ENGINE:')) return `The agent stopped: ${code.slice(7).replace(/_/g, ' ').toLowerCase()}`
   switch (code) {

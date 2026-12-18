@@ -53,7 +53,7 @@ describe('steps', () => {
   })
   it('writes a handoff note and history when an agent finishes', () => {
     const id = setup(); store.stepAction(id, 'SC-01', 'confirm')
-    expect(store.readHandoffs(id)).toContain('Handoff from Scout')
+    expect(store.readSummaries(id)).toContain('Summary from Scout')
     expect(store.events(id).map((e) => e.type)).toEqual(['plan', 'confirm', 'handoff'])
   })
   it('adds steps with the next id', () => {
