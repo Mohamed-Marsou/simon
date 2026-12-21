@@ -26,8 +26,8 @@ export function extractActions(text: string, agentIds: string[]): { actions: Act
   try {
     const a = ActionsSchema.parse(JSON.parse(m[1]))
     const ok = (id: string): boolean => id !== 'master' && agentIds.includes(id)
-    const actions: Actions = { open: a.open && ok(a.open) ? a.open : undefined, background: a.background.filter((b) => ok(b.agent)).slice(0, 2) }
-    return { actions: actions.open || actions.background.length ? actions : null, display }
+    const actions: Actions = { open: a.open && ok(a.open) ? a.open : undefined, dashboard: a.dashboard || undefined, background: a.background.filter((b) => ok(b.agent)).slice(0, 2) }
+    return { actions: actions.open || actions.background.length || actions.dashboard ? actions : null, display }
   } catch {
     return { actions: null, display: `${display}\n\n(I could not set that up. Ask me again.)`.trim() }
   }

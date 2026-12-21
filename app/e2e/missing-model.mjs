@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const wav = process.argv[2]
-const app = await electron.launch({ args: ['.'], env: { ...process.env, SIMON_NO_TRAY: '1', SIMON_DATA: newData(), SIMON_FAKE_MIC: wav, SIMON_ROOT: mkdtempSync(join(tmpdir(), 'simon-')) } })
+const app = await electron.launch({ args: ['.'], env: { ...process.env, SIMON_NO_TRAY: '1', SIMON_TEMPLATE: 'pipeline', SIMON_DATA: newData(), SIMON_FAKE_MIC: wav, SIMON_ROOT: mkdtempSync(join(tmpdir(), 'simon-')) } })
 const page = await app.firstWindow()
 await unlock(page)
 await page.waitForSelector('textarea[aria-label="Message"]')

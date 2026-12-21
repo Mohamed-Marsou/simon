@@ -30,8 +30,8 @@ export function filesRoot(data) {
 
 export const newData = () => mkdtempSync(join(tmpdir(), 'simon-e2e-'))
 
-export async function start(data) {
-  const app = await electron.launch({ args: ['.'], env: { ...process.env, SIMON_DATA: data, SIMON_ENGINE: 'mock', SIMON_NO_TRAY: '1' } })
+export async function start(data, template = 'pipeline') {
+  const app = await electron.launch({ args: ['.'], env: { ...process.env, SIMON_DATA: data, SIMON_ENGINE: 'mock', SIMON_NO_TRAY: '1', ...(template ? { SIMON_TEMPLATE: template } : { SIMON_TEMPLATE: '' }) } })
   const page = await app.firstWindow()
   page.setDefaultTimeout(15000)
   await unlock(page)

@@ -80,3 +80,13 @@ Each project folder has `brief.md` (short), `brief-full.md`, `plan.md`, `status.
 - Words appear while you speak, up to 3 minutes. Settings, "Names dictation should get right", corrects near misses.
 - The master brain can move you to an agent and send others on side missions, after you press Start. Side reports are saved in `reports/`.
 - Agents read only inside Simon's data and save notes only inside their project. `freeResearch: false` in `framework.json` makes them ask before searching or saving.
+
+## Accounts, frameworks and agents
+
+- First run: create an account (name and password). The app state is kept in a local SQLite file, every value encrypted with a key that only your password (or the recovery key shown once) can open. Project documents stay plain files, because agents read them.
+- Closing the window hides it to the tray. Agents keep working. Quit from the tray icon.
+- A **framework** is a roster of agents plus every text they use. Bundled: Altio agency (3 leads, 8 specialists), Website pipeline, Personal projects, Blank. Each workspace has its own. Export and import a framework as one JSON file.
+- Per workspace, `framework/` holds `rules.md`, `goals.md`, `framework.json`, `agents/<id>.md` (the pre-prompt of each agent), `playbooks/<id>/*.md` and `knowledge/*.md`. Everything is editable in the app (the gear on an agent, Settings, Edit the framework).
+- Per project: `INDEX.md` (the map), `brief.md`, `brief-full.md`, `decisions.md`, `status.md`, `plan.md`, and one folder per agent with `summary.md` and `report.md`.
+- The Analytics page builds a dashboard report from the project files. The Growth lead can build it when asked.
+- `npm install` runs `scripts/native.mjs`, which fetches the Electron build of better-sqlite3.

@@ -27,3 +27,8 @@
 .nav .wsButton { font-weight: 600; font-size: 16px; gap: 8px; padding: 6px 8px; }
 .menu { position: absolute; top: 40px; left: 0; z-index: 40; min-width: 190px; background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 12px; padding: 6px; display: flex; flex-direction: column; gap: 2px; box-shadow: 0 16px 40px rgba(0,0,0,.45);
   button { justify-content: space-between; width: 100%; } }
+
+.nav .lead { margin-top: 6px; font-weight: 600; }
+.nav .lead .tile { background: linear-gradient(135deg, #5b9dff, #2f74e0); border: 0; box-shadow: 0 3px 12px rgba(47,116,224,.4); svg { color: #fff; } }
+.nav .child { padding-left: 30px; }
+.nav .leadRail { background: linear-gradient(135deg, #5b9dff, #2f74e0); border-radius: 12px; svg { color: #fff; } }

@@ -22,7 +22,7 @@ export function useChat(onSettled: () => void) {
     if (e.type === 'approval') { setApprovals((a) => [...a.filter((x) => x.id !== e.approval.id), e.approval]); return }
     if (e.type === 'approval-closed') { setApprovals((a) => a.filter((x) => x.id !== e.id)); return }
     if (e.type === 'limits') { void window.simon.chat.limits().then(setLimits); return }
-    if (e.type === 'handover' || e.type === 'mission') { setTick((t) => t + 1); return }
+    if (e.type === 'handover' || e.type === 'mission' || e.type === 'dashboard') { setTick((t) => t + 1); return }
     if (e.type === 'start') { setStreams((s) => ({ ...s, [e.sessionId]: '' })); setTick((t) => t + 1) } // your message is saved: show it now
     else if (e.type === 'reset') { setStreams((s) => ({ ...s, [e.sessionId]: '' })); setTick((t) => t + 1) }
     else if (e.type === 'delta') setStreams((s) => ({ ...s, [e.sessionId]: (s[e.sessionId] ?? '') + e.text }))

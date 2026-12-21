@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const data = mkdtempSync(join(tmpdir(), 'simon-chat-'))
-const app = await electron.launch({ args: ['.'], env: { ...process.env, SIMON_NO_TRAY: '1', SIMON_DATA: data, SIMON_ENGINE: 'mock' } })
+const app = await electron.launch({ args: ['.'], env: { ...process.env, SIMON_NO_TRAY: '1', SIMON_TEMPLATE: 'pipeline', SIMON_DATA: data, SIMON_ENGINE: 'mock' } })
 const page = await app.firstWindow()
 await unlock(page)
 const check = async (ok, msg) => { if (!ok) { console.error('FAIL:', msg); await app.close(); process.exit(1) } console.log('ok  ', msg) }
@@ -36,7 +36,7 @@ await check(true, 'stop button ends a running reply and marks it')
 
 await app.close()
 // Chats live in the local database: open the app again and read them back through the agent panel.
-const again = electron.launch({ args: ['.'], env: { ...process.env, SIMON_NO_TRAY: '1', SIMON_DATA: data, SIMON_ENGINE: 'mock' } })
+const again = electron.launch({ args: ['.'], env: { ...process.env, SIMON_NO_TRAY: '1', SIMON_TEMPLATE: 'pipeline', SIMON_DATA: data, SIMON_ENGINE: 'mock' } })
 const app2 = await again, page2 = await app2.firstWindow()
 await unlock(page2)
 await page2.getByRole('button', { name: 'Scout' }).first().click()

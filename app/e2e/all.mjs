@@ -2,7 +2,7 @@
 import { spawnSync } from 'node:child_process'
 
 const wav = process.argv[2]
-const tests = ['auth', 'background', 'data', 'chat', 'approvals', 'plan', 'steps', 'handoff', 'pages', 'status', 'settings', 'clinic']
+const tests = ['auth', 'background', 'framework', 'data', 'chat', 'approvals', 'plan', 'steps', 'handoff', 'pages', 'status', 'settings', 'clinic']
 tests.push('composer')
 if (wav) tests.push('dictation', 'missing-model')
 let failed = 0

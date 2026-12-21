@@ -9,6 +9,7 @@ export function ActionList({ actions }: { actions: Actions }) {
   return (
     <ul className={s.sum} aria-label="What will happen">
       {actions.background.map((b, i) => <li key={i}><b>{name(b.agent)}</b> works in the background: {b.task}</li>)}
+      {actions.dashboard && <li><b>Simon</b> builds the dashboard report</li>}
       {actions.open && <li><b>You</b> go to {name(actions.open)} now</li>}
     </ul>
   )

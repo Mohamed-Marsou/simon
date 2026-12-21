@@ -5,7 +5,7 @@ import { useAppData } from '../data/AppData'
 import { playSound, speak } from '../lib/sound'
 import s from './Pages.module.scss'
 
-export function SettingsPage({ settings, onSettings }: { settings: Settings; onSettings: (p: Partial<Settings>) => void }) {
+export function SettingsPage({ settings, onSettings, onFramework }: { settings: Settings; onSettings: (p: Partial<Settings>) => void; onFramework: () => void }) {
   const { workspace, refresh } = useAppData()
   const [words, setWords] = useState<string | null>(null)
   const [changing, setChanging] = useState(false)
@@ -19,6 +19,10 @@ export function SettingsPage({ settings, onSettings }: { settings: Settings; onS
         {VOICES.map((v) => <label key={v.id}><input type="radio" name="voice" checked={workspace.voiceId === v.id} onChange={() => void update({ voiceId: v.id })} />
           <b>{v.name}</b><span>{v.description}</span><button type="button" onClick={() => speak(`Hello, this is ${v.name}.`, v.id)}>Preview</button></label>)}
         <label><input type="checkbox" checked={settings.speakReplies} onChange={(e) => onSettings({ speakReplies: e.target.checked })} />Read replies aloud</label>
+      </section>
+      <section className={s.set}><h3>Framework</h3>
+        <p className={s.dim}>Agents, their instructions, project types and rules for {workspace.name} (built from the {workspace.framework} framework).</p>
+        <div className={s.inline}><button type="button" onClick={() => onFramework()}>Edit the framework</button></div>
       </section>
       <section className={s.set}><h3>Security</h3>
         <label><input type="checkbox" checked={settings.lockOnClose} onChange={(e) => onSettings({ lockOnClose: e.target.checked })} />Ask for my password when I reopen the window</label>

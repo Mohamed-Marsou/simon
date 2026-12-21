@@ -17,6 +17,7 @@ export type ChatEvent =
   | { type: 'approval'; approval: PendingApproval }
   | { type: 'approval-closed'; id: string }
   | { type: 'limits' }
+  | { type: 'dashboard' }
   | { type: 'reset'; sessionId: string } // what streamed so far was a step, not the answer
   | { type: 'mission'; projectId: string; sessionId: string; text: string }
   | { type: 'handover'; sessionId: string | null; agentId: string | null; projectId: string; text: string }
@@ -134,11 +135,13 @@ export class ChatService {
     const m = s?.messages.find((x) => x.id === messageId)
     if (!s || !m?.actions || m.actionsState !== 'pending') throw new Error('NO_PENDING_ACTION')
     const project = s.projectId ? this.store.getProject(s.projectId) : null
-    if (!project) throw new Error('NO_PROJECT')
+    const { open, background, dashboard } = m.actions
+    if (!project && (open || background.length)) throw new Error('NO_PROJECT')
     m.actionsState = 'done'
     this.store.saveSession(s)
+    if (dashboard) { this.store.writeDashboard(); this.emit({ type: 'dashboard' }) }
+    if (!project) return
     const agents = this.store.workspace().agents
-    const { open, background } = m.actions
     this.store.setFocus(project.id, open, background.map((b) => b.agent))
     const missions = background.map((b) => this.runMission(project.id, agents.find((a) => a.id === b.agent)!, b.task))
     const target = agents.find((a) => a.id === open)
@@ -198,8 +201,8 @@ export class ChatService {
         model: this.store.framework().models[agentId], resume: this.store.getSession(last.id)!.sdkSessionId, tools: [], signal: ctl.signal,
         askPermission: async () => false, onEvent: (e) => { if (e.type === 'text') text += e.text }
       })
-      const { summary, report } = splitHandoff(text)
-      this.store.writeAgentHandoff(projectId, agentId, summary, report)
+      const { summary, report, decisions } = splitHandoff(text)
+      this.store.writeAgentHandoff(projectId, agentId, summary, report, decisions)
     } catch (e) {
       this.emit({ type: 'error', sessionId: last.id, error: (e as Error).message })
     } finally {
@@ -211,17 +214,19 @@ export class ChatService {
   private promptFor(agent: AgentDef, project: Project | null, note?: string): PromptInput {
     const fw = this.store.framework()
     const cap = (t: string, n: number, path: string): string => (t.length > n ? `${t.slice(0, n)}… (more in ${path})` : t)
-    const input: PromptInput = { workspace: this.store.workspace(), agent, project, projects: this.store.listProjects(), rules: fw.rules, role: fw.role(agent), note }
-    const master = agent.id === 'master'
-    if (master) Object.assign(input, { goals: fw.goals, interview: fw.interview, projectTypes: fw.projectTypes })
+    const input: PromptInput = {
+      workspace: this.store.workspace(), agent, project, projects: this.store.listProjects(), rules: fw.rules, role: fw.role(agent), note,
+      knowledge: fw.knowledgeFor(agent.id, 1500), playbooks: fw.playbooks(agent.id).map((p) => ({ name: p.name, path: p.path, summary: p.summary }))
+    }
+    if (agent.kind === 'master') Object.assign(input, { goals: fw.goals, interview: fw.interview, projectTypes: fw.projectTypes })
     else input.reportSections = fw.reportSections
     if (!project) return input
     const docs = this.store.listDocs(project.id)
-    const reads = (fw.reads[agent.id] ?? []).map((id) => `summaries/${id}.md`)
+    const reads = (fw.reads[agent.id] ?? []).map((id) => `${id}/summary.md`)
     input.brief = cap(this.store.readDoc(project.id, 'brief.md'), fw.briefChars, 'brief.md')
-    if (master) input.status = this.store.readDoc(project.id, 'status.md')
+    if (agent.kind === 'master') input.status = this.store.readDoc(project.id, 'status.md')
     input.summaries = reads.filter((d) => docs.includes(d)).map((d) => cap(this.store.readDoc(project.id, d), fw.summaryChars, d)).join('\n\n')
-    input.files = docs.filter((d) => d === 'brief-full.md' || d === 'notes.md' || d.startsWith('reports/') || (d.startsWith('summaries/') && !reads.includes(d)))
+    input.map = cap(this.store.readDoc(project.id, 'INDEX.md'), 2500, 'INDEX.md')
     return input
   }
 
@@ -299,7 +304,7 @@ export class ChatService {
         model: fw.models[agent.id],
         cwd,
         resume: session.sdkSessionId,
-        tools: toolsFor(agent),
+        tools: toolsFor(agent, fw.tools[agent.id]),
         signal: ctl.signal,
         guard: (req) => decide(req.tool, req.input, cwd, this.store.root, this.store.framework().freeResearch),
         askPermission: async (req) => {
@@ -332,16 +337,24 @@ export class ChatService {
   private finish(sessionId: string, answer: string, usage: { output: number; context: number } | null, sdkId?: string): void {
     const s = this.store.getSession(sessionId)!
     const msg: Omit<Message, 'id' | 'ts'> = { role: 'assistant', text: answer.trim() }
-    if (s.agentId === 'master') {
-      const { plan, display } = extractPlan(msg.text, this.store.workspace().agents.map((a) => a.id))
-      msg.text = display
-      if (plan) { msg.plan = plan; msg.planState = 'pending'; msg.chip = 'Plan ready' }
-      const acted = extractActions(msg.text, this.store.workspace().agents.map((a) => a.id))
+    const ws = this.store.workspace()
+    const me = ws.agents.find((x) => x.id === s.agentId)
+    if (me && me.kind !== 'specialist') {
+      let plan: Message['plan'] | null = null
+      if (me.kind === 'master') {
+        const got = extractPlan(msg.text, ws.agents.map((x) => x.id))
+        plan = got.plan; msg.text = got.display
+        if (plan) { msg.plan = plan; msg.planState = 'pending'; msg.chip = 'Plan ready' }
+      }
+      // The master brain may act on any agent; a lead only on its own team.
+      const allowed = me.kind === 'master' ? ws.agents.map((x) => x.id) : ws.agents.filter((x) => x.parent === me.id).map((x) => x.id)
+      const acted = extractActions(msg.text, allowed)
       msg.text = acted.display
-      // Acting needs a project: one that exists, or the plan in this same answer.
-      if (acted.actions && (plan || (s.projectId && this.store.getProject(s.projectId)?.hasPlan))) { msg.actions = acted.actions; msg.actionsState = 'pending' }
+      // Acting needs a project: one that exists, or the plan in this same answer. A dashboard needs none.
+      const hasProject = Boolean(plan) || Boolean(s.projectId && this.store.getProject(s.projectId)?.hasPlan)
+      if (acted.actions && (hasProject || (acted.actions.dashboard && !acted.actions.open && !acted.actions.background.length))) { msg.actions = acted.actions; msg.actionsState = 'pending' }
     }
-    if (msg.text || msg.plan) { s.messages.push({ id: newId(), ts: new Date().toISOString(), ...msg }) }
+    if (msg.text || msg.plan || msg.actions) { s.messages.push({ id: newId(), ts: new Date().toISOString(), ...msg }) }
     if (usage) {
       s.tokens.input += usage.context
       s.tokens.output += usage.output

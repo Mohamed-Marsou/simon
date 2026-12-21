@@ -20,16 +20,20 @@ import { InboxPage } from './components/InboxPage'
 import { useInbox } from './hooks/useInbox'
 import { SettingsPage } from './components/SettingsPage'
 import { AnalyticsPage } from './components/AnalyticsPage'
+import { AgentSettings } from './components/AgentSettings'
+import { FrameworkPage } from './components/FrameworkPage'
+import { DashboardModal } from './components/DashboardModal'
 import { playSound, speak } from './lib/sound'
 import type { Settings } from '@shared/schema'
 import { TextDialog } from './components/TextDialog'
 import { AddStepModal } from './components/AddStepModal'
 import s from './App.module.scss'
 
-type View = { kind: 'board' } | { kind: 'page'; page: string } | { kind: 'session'; id: string; agentId: string }
+type View = { kind: 'board' } | { kind: 'page'; page: string } | { kind: 'session'; id: string; agentId: string } | { kind: 'agent'; agentId: string }
 
 export function App({ user, onLock }: { user: string; onLock: () => void }): JSX.Element {
   const [profileMenu, setProfileMenu] = useState(false)
+  const [dashboard, setDashboard] = useState(false)
   const [navOpen, setNavOpen] = useState(true)
   const [railWide, setRailWide] = useState(false)
   const [glow, setGlow] = useState(false)
@@ -77,6 +81,7 @@ export function App({ user, onLock }: { user: string; onLock: () => void }): JSX
   }), [settings, workspace.voiceId])
   // The app moves you to the next agent when a plan is approved or a stage is finished.
   useEffect(() => window.simon.chat.onEvent((e) => {
+    if (e.type === 'dashboard') { setDashboard(true); return }
     if (e.type === 'mission') { setNotice(e.text); void refresh(); return }
     if (e.type !== 'handover') return
     setNotice(e.text); setActiveId(e.projectId)
@@ -136,13 +141,16 @@ export function App({ user, onLock }: { user: string; onLock: () => void }): JSX
           {view.kind === 'page' ? (
             view.page === 'Projects' ? <ProjectsPage onNew={() => setNewProject(true)} onOpen={(id) => { setActiveId(id); setTab('Board'); setView({ kind: 'board' }) }} />
               : view.page === 'Inbox' ? <InboxPage items={inbox} onOpen={(i) => { if (i.projectId) { setActiveId(i.projectId); setTab('Board'); setView({ kind: 'board' }) } else if (i.sessionId) { setView({ kind: 'session', id: i.sessionId, agentId: i.agentId ?? 'master' }) } }} />
-              : view.page === 'Settings' ? <SettingsPage settings={settings} onSettings={(x) => void changeSettings(x)} />
-              : view.page === 'Analytics' ? <AnalyticsPage limits={chat.limits} />
+              : view.page === 'Settings' ? <SettingsPage settings={settings} onSettings={(x) => void changeSettings(x)} onFramework={() => setView({ kind: 'page', page: 'Framework' })} />
+              : view.page === 'Analytics' ? <AnalyticsPage limits={chat.limits} onDashboard={() => setDashboard(true)} />
+              : view.page === 'Framework' ? <FrameworkPage onBack={() => setView({ kind: 'board' })} onOpenAgent={(id) => setView({ kind: 'agent', agentId: id })} />
               : <div className={s.head}><h1>{view.page}</h1><span>Not built yet.</span></div>
-          ) : view.kind === 'board' ? <>
+          ) : view.kind === 'agent' ? <AgentSettings agentId={view.agentId} onBack={() => setView({ kind: 'page', page: 'Framework' })} onRemoved={() => setView({ kind: 'page', page: 'Framework' })} />
+          : view.kind === 'board' ? <>
             <div className={s.head}><h1>{project?.name ?? workspace.name}</h1>
               {project?.hasPlan && <span>{board.progress.pct}% · {board.progress.done} of {board.progress.total - board.progress.skipped} steps · stage {board.progress.stage} of {board.progress.stages}</span>}
               <div className={s.btns}>
+                {project && project.type === 'lead' && <button className={s.ghost} style={{ width: 'auto', borderRadius: 999, padding: '0 14px' }} title="Make a delivery project from this lead" onClick={async () => { const r = await window.simon.convertProject(project.id); if (r.ok && r.value) { await refresh(); setActiveId(r.value.id); setDraft('Plan the delivery of this signed project from its brief.'); setNotice('Delivery project created from the lead.') } }}>Start delivery project</button>}
                 <button className={`${s.ghost} ${hideDone ? s.on : ''}`} title={hideDone ? 'Show finished steps' : 'Hide finished steps'} aria-label="Filter" aria-pressed={hideDone} onClick={() => setHideDone(!hideDone)}><Icon name="filter" size={17} /></button>
                 <button className={s.add} title="Add step" aria-label="Add step" disabled={!project} onClick={() => setAddingStep(true)}><Icon name="plus" size={20} stroke={2.8} /></button>
               </div></div>
@@ -158,7 +166,7 @@ export function App({ user, onLock }: { user: string; onLock: () => void }): JSX
         <RightRail expanded={railWide} onToggle={() => setRailWide(!railWide)} approval={chat.approvals[0] ? { id: chat.approvals[0].id, agentName: chat.approvals[0].agentName, title: chat.approvals[0].title, detail: chat.approvals[0].detail } : null} onApproval={chat.respond} limits={chat.limits}
           onOpenSession={(id, agentId) => { setView({ kind: 'session', id, agentId }); setPanelOpen(false) }} />
       </div>
-      <AgentPanel agentId={panelAgent} open={panelOpen} left={navW} onClose={closePanel}
+      <AgentPanel agentId={panelAgent} open={panelOpen} left={navW} onClose={closePanel} onSettings={(id) => { setPanelOpen(false); setView({ kind: 'agent', agentId: id }) }}
         onOpenSession={(id) => { setView({ kind: 'session', id, agentId: panelAgent }); setPanelOpen(false) }}
         onNewSession={async (agentId) => { const x = await window.simon.sessions.create(agentId, project?.id ?? null); await refresh(); setView({ kind: 'session', id: x.id, agentId }); setPanelOpen(false) }} />
       {newProject && <NewProjectModal open={projects.length} limit={workspace.projectLimit} onClose={() => setNewProject(false)} onCreate={async (n) => { await createProject(n); setNewProject(false); setView({ kind: 'board' }) }} />}
@@ -167,7 +175,8 @@ export function App({ user, onLock }: { user: string; onLock: () => void }): JSX
         onClose={() => setAsk(null)} onSubmit={(t) => { void runStep(ask.stepId, ask.action, t); setAsk(null) }} />}
       {addingStep && project && <AddStepModal agents={workspace.agents.filter((a) => a.id !== 'master')} onClose={() => setAddingStep(false)}
         onAdd={async (agentId, title, required) => { const r = await window.simon.steps.add(project.id, agentId, title, required); if (!r.ok) setNotice(stepError(r.error)); await refresh(); setAddingStep(false) }} />}
-      {adding && <AddAgentModal onClose={() => setAdding(false)} onAdd={async (n, icon, role) => { await window.simon.agents.add(n, icon, role); await refresh(); setAdding(false) }} />}
+      {adding && <AddAgentModal leads={workspace.agents.filter((a) => a.kind === 'lead')} onClose={() => setAdding(false)} onAdd={async (n, icon, role, opts) => { await window.simon.agents.add(n, icon, role, opts); await refresh(); setAdding(false) }} />}
+      {dashboard && <DashboardModal onClose={() => setDashboard(false)} />}
     </div>
   )
 }
