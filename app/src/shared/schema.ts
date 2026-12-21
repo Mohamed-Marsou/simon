@@ -24,7 +24,9 @@ export const SettingsSchema = z.object({
   workspaceId: z.string().default('altio'),
   theme: z.enum(['dark', 'light']).default('dark'),
   soundPack: z.enum(['off', 'soft', 'chime']).default('soft'),
-  speakReplies: z.boolean().default(false)
+  speakReplies: z.boolean().default(false),
+  introDone: z.boolean().default(false),
+  lockOnClose: z.boolean().default(true) // ask for the password again when the window is reopened
 })
 export type Settings = z.infer<typeof SettingsSchema>
 

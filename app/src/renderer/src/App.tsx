@@ -28,7 +28,8 @@ import s from './App.module.scss'
 
 type View = { kind: 'board' } | { kind: 'page'; page: string } | { kind: 'session'; id: string; agentId: string }
 
-export function App(): JSX.Element {
+export function App({ user, onLock }: { user: string; onLock: () => void }): JSX.Element {
+  const [profileMenu, setProfileMenu] = useState(false)
   const [navOpen, setNavOpen] = useState(true)
   const [railWide, setRailWide] = useState(false)
   const [glow, setGlow] = useState(false)
@@ -63,7 +64,7 @@ export function App(): JSX.Element {
   }, [dictation.toggle])
   const chat = useChat(() => { void refresh() })
   const inbox = useInbox(chat.approvals, chat.tick)
-  const [settings, setSettings] = useState<Settings>({ workspaceId: 'altio', theme: 'dark', soundPack: 'soft', speakReplies: false })
+  const [settings, setSettings] = useState<Settings>({ workspaceId: 'altio', theme: 'dark', soundPack: 'soft', speakReplies: false, introDone: true, lockOnClose: true })
   useEffect(() => { void window.simon.settings.get().then(setSettings) }, [workspace.id])
   useEffect(() => { document.documentElement.dataset.theme = settings.theme }, [settings.theme])
   const changeSettings = async (p: Partial<Settings>) => setSettings(await window.simon.settings.set(p))
@@ -115,7 +116,13 @@ export function App(): JSX.Element {
           <button className={s.search}><Icon name="search" size={16} /><span>Search, or ask the master brain</span><kbd>Ctrl K</kbd></button>
         </div>
         <div className={s.right} style={{ width: railW }}>
-          <button className={s.profile} title="Profile"><span className={s.avatar}>M</span><span>MTM</span><Icon name="chevronDown" size={14} /></button>
+          <div className={s.profileWrap}>
+            <button className={s.profile} title="Account" aria-haspopup="menu" aria-expanded={profileMenu} onClick={() => setProfileMenu(!profileMenu)}><span className={s.avatar}>{user.slice(0, 1).toUpperCase()}</span><span>{user}</span><Icon name="chevronDown" size={14} /></button>
+            {profileMenu && <div className={s.profileMenu} role="menu">
+              <button role="menuitem" onClick={() => { setProfileMenu(false); setView({ kind: 'page', page: 'Settings' }); setPanelOpen(false) }}><Icon name="settings" size={15} /> Settings</button>
+              <button role="menuitem" onClick={onLock}><Icon name="lock" size={15} /> Lock now</button>
+            </div>}
+          </div>
           <button className={`${s.circle} ${voiceOn ? s.voiceOn : ''}`} aria-pressed={voiceOn} aria-label="Voice activation" title="Voice activation (Ctrl+Space)" onClick={dictation.toggle} disabled={dictation.state === 'transcribing'}><Icon name="voice" size={19} /></button>
         </div>
       </header>

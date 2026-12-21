@@ -32,6 +32,9 @@ export class ChatService {
   constructor(private store: DataStore, private engine: Engine, private emit: (e: ChatEvent) => void) {}
 
   isRunning(sessionId: string): boolean { return this.running.has(sessionId) }
+  busy(): number { return this.running.size }
+
+  stopAll(): void { for (const id of [...this.running.keys()]) this.stop(id) }
 
   stop(sessionId: string): void {
     this.running.get(sessionId)?.abort()

@@ -1,9 +1,10 @@
-import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync, existsSync, rmSync, copyFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, writeFileSync, existsSync, rmSync, copyFileSync } from 'node:fs'
 import { basename, extname, join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { ProjectSchema, SessionSchema, SettingsSchema, WorkspaceSchema } from '../shared/schema'
 import type { Settings, ProjectEvent, StepActionName, Message, PlanProposal, Project, Session, SessionSummary, Step, Workspace } from '../shared/schema'
 import { SEED_WORKSPACE } from '../shared/seed'
+import { FileKv, type Kv } from './kv'
 import { loadFramework, type LoadedFramework } from './framework'
 import { progress } from './prompts'
 import { orderAgents } from '../shared/order'
@@ -11,45 +12,36 @@ import { orderAgents } from '../shared/order'
 export const newId = (): string => randomUUID().slice(0, 8)
 const now = (): string => new Date().toISOString()
 
-function writeJson(path: string, data: unknown): void {
-  const tmp = `${path}.tmp`
-  writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8')
-  renameSync(tmp, path)
-}
-const readJson = (path: string): unknown => JSON.parse(readFileSync(path, 'utf8'))
-
 export function slugify(name: string): string {
   return name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48) || 'project'
 }
 
-// Plain files: <root>/workspaces/<ws>/{workspace.json, framework/, sessions/<id>.json,
-// projects/<id>/{project.json, brief.md, brief-full.md, plan.md, status.md, notes.md, summaries/, reports/}}
+// State (settings, workspaces, projects, steps, chats) lives in the key-value store, encrypted in production.
+// Documents that agents read stay plain files: <root>/workspaces/<ws>/{framework/, projects/<id>/...}
 export class DataStore {
   workspaceId: string
 
-  constructor(readonly root: string, workspaceId?: string) {
+  constructor(readonly root: string, readonly kv: Kv = new FileKv(join(root, '_state')), workspaceId?: string) {
     this.workspaceId = workspaceId ?? this.settings().workspaceId
     this.ensureSeed()
   }
 
+  private k(...parts: string[]): string { return ['ws', this.workspaceId, ...parts].join(':') }
+
   // ---- app settings and workspaces
   settings(): Settings {
-    const f = join(this.root, 'settings.json')
-    return SettingsSchema.parse(existsSync(f) ? readJson(f) : {})
+    return SettingsSchema.parse(this.kv.get('settings') ?? {})
   }
 
   saveSettings(patch: Partial<Settings>): Settings {
     const next = SettingsSchema.parse({ ...this.settings(), ...patch })
-    mkdirSync(this.root, { recursive: true })
-    writeJson(join(this.root, 'settings.json'), next)
+    this.kv.set('settings', next)
     return next
   }
 
   listWorkspaces(): { id: string; name: string }[] {
-    const dir = join(this.root, 'workspaces')
-    return readdirSync(dir)
-      .filter((id) => existsSync(join(dir, id, 'workspace.json')))
-      .map((id) => ({ id, name: WorkspaceSchema.parse(readJson(join(dir, id, 'workspace.json'))).name }))
+    return this.kv.keys('ws:').filter((k) => k.endsWith(':workspace')).map((k) => k.split(':')[1])
+      .map((id) => ({ id, name: WorkspaceSchema.parse(this.kv.get(`ws:${id}:workspace`)).name }))
   }
 
   switchWorkspace(id: string): void {
@@ -64,30 +56,27 @@ export class DataStore {
     const clean = name.trim().slice(0, 30)
     if (!clean) throw new Error('NAME_REQUIRED')
     let id = slugify(clean), n = 2
-    while (existsSync(join(this.root, 'workspaces', id))) id = `${slugify(clean)}-${n++}`
+    while (this.kv.get(`ws:${id}:workspace`) !== undefined) id = `${slugify(clean)}-${n++}`
     const colours = ['#5bd69a', '#f0b45a', '#ff8fb1', '#8fd3ff']
     const accent = colours[this.listWorkspaces().length % colours.length]
     mkdirSync(join(this.root, 'workspaces', id), { recursive: true })
-    writeJson(join(this.root, 'workspaces', id, 'workspace.json'), { ...SEED_WORKSPACE, id, name: clean, accent })
+    this.kv.set(`ws:${id}:workspace`, { ...SEED_WORKSPACE, id, name: clean, accent })
     this.switchWorkspace(id)
     return id
   }
 
   private get wsDir(): string { return join(this.root, 'workspaces', this.workspaceId) }
   projectDir(id: string): string { return join(this.wsDir, 'projects', id) }
-  private sessionPath(id: string): string { return join(this.wsDir, 'sessions', `${id}.json`) }
 
   private ensureSeed(): void {
-    if (!existsSync(join(this.wsDir, 'workspace.json')) && this.workspaceId !== SEED_WORKSPACE.id) this.workspaceId = SEED_WORKSPACE.id
+    if (this.kv.get(this.k('workspace')) === undefined && this.workspaceId !== SEED_WORKSPACE.id) this.workspaceId = SEED_WORKSPACE.id
     mkdirSync(join(this.wsDir, 'projects'), { recursive: true })
-    mkdirSync(join(this.wsDir, 'sessions'), { recursive: true })
-    const f = join(this.wsDir, 'workspace.json')
-    if (!existsSync(f)) writeJson(f, SEED_WORKSPACE)
+    if (this.kv.get(this.k('workspace')) === undefined) this.kv.set(this.k('workspace'), SEED_WORKSPACE)
   }
 
-  workspace(): Workspace { return WorkspaceSchema.parse(readJson(join(this.wsDir, 'workspace.json'))) }
+  workspace(): Workspace { return WorkspaceSchema.parse(this.kv.get(this.k('workspace'))) }
 
-  saveWorkspace(w: Workspace): void { writeJson(join(this.wsDir, 'workspace.json'), WorkspaceSchema.parse(w)) }
+  saveWorkspace(w: Workspace): void { this.kv.set(this.k('workspace'), WorkspaceSchema.parse(w)) }
 
   addAgent(name: string, icon: string, role = ''): Workspace {
     const w = this.workspace()
@@ -107,27 +96,25 @@ export class DataStore {
 
   // ---- projects
   listProjects(): Project[] {
-    const dir = join(this.wsDir, 'projects')
-    return readdirSync(dir, { withFileTypes: true })
-      .filter((d) => d.isDirectory() && existsSync(join(dir, d.name, 'project.json')))
-      .map((d) => ProjectSchema.parse(readJson(join(dir, d.name, 'project.json'))))
+    return this.kv.keys(this.k('project:'))
+      .map((key) => ProjectSchema.parse(this.kv.get(key)))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   }
 
   getProject(id: string): Project | null {
-    const f = join(this.projectDir(id), 'project.json')
-    return existsSync(f) ? ProjectSchema.parse(readJson(f)) : null
+    const v = this.kv.get(this.k('project', id))
+    return v === undefined ? null : ProjectSchema.parse(v)
   }
 
   saveProject(p: Project): void {
     mkdirSync(this.projectDir(p.id), { recursive: true })
-    writeJson(join(this.projectDir(p.id), 'project.json'), p)
+    this.kv.set(this.k('project', p.id), p)
   }
 
   createProject(name: string): Project {
     const base = slugify(name)
     let id = base, n = 2
-    while (existsSync(this.projectDir(id))) id = `${base}-${n++}`
+    while (existsSync(this.projectDir(id)) || this.getProject(id)) id = `${base}-${n++}`
     const p: Project = { id, name: name.trim(), createdAt: now(), hasPlan: false, checklists: {} }
     this.saveProject(p)
     return p
@@ -186,13 +173,12 @@ export class DataStore {
 
   // ---- tokens per day, for Analytics
   usage(): Record<string, number> {
-    const f = join(this.wsDir, 'usage.json')
-    return existsSync(f) ? (readJson(f) as Record<string, number>) : {}
+    return (this.kv.get(this.k('usage')) as Record<string, number> | undefined) ?? {}
   }
 
   addUsage(tokens: number, day = new Date().toLocaleDateString('en-CA')): void {
     const all = this.usage()
-    writeJson(join(this.wsDir, 'usage.json'), { ...all, [day]: (all[day] ?? 0) + tokens })
+    this.kv.set(this.k('usage'), { ...all, [day]: (all[day] ?? 0) + tokens })
   }
 
   // ---- a file the owner adds to a message is copied where agents may read it
@@ -209,12 +195,11 @@ export class DataStore {
 
   // ---- history
   events(projectId: string): ProjectEvent[] {
-    const f = join(this.projectDir(projectId), 'events.json')
-    return existsSync(f) ? (readJson(f) as ProjectEvent[]) : []
+    return (this.kv.get(this.k('events', projectId)) as ProjectEvent[] | undefined) ?? []
   }
 
   addEvent(projectId: string, e: Omit<ProjectEvent, 'ts'>): void {
-    writeJson(join(this.projectDir(projectId), 'events.json'), [...this.events(projectId), { ts: now(), ...e }])
+    this.kv.set(this.k('events', projectId), [...this.events(projectId), { ts: now(), ...e }])
   }
 
   // ---- checklists. Required steps block the steps after them, in the same agent and in later agents.
@@ -327,12 +312,11 @@ export class DataStore {
 
   // ---- plan usage limits reported by the engine
   getLimits(): Record<string, { utilization: number; resetsAt?: number }> {
-    const f = join(this.root, 'limits.json')
-    return existsSync(f) ? (readJson(f) as Record<string, { utilization: number; resetsAt?: number }>) : {}
+    return (this.kv.get('limits') as Record<string, { utilization: number; resetsAt?: number }> | undefined) ?? {}
   }
 
   saveLimit(kind: string, v: { utilization: number; resetsAt?: number }): void {
-    writeJson(join(this.root, 'limits.json'), { ...this.getLimits(), [kind]: v })
+    this.kv.set('limits', { ...this.getLimits(), [kind]: v })
   }
 
   // ---- notes
@@ -348,23 +332,21 @@ export class DataStore {
 
   // ---- sessions
   listSessions(filter: { agentId?: string; projectId?: string | null } = {}): SessionSummary[] {
-    const dir = join(this.wsDir, 'sessions')
-    return readdirSync(dir)
-      .filter((f) => f.endsWith('.json'))
-      .map((f) => SessionSchema.parse(readJson(join(dir, f))))
+    return this.kv.keys(this.k('session:'))
+      .map((key) => SessionSchema.parse(this.kv.get(key)))
       .filter((s) => (filter.agentId ? s.agentId === filter.agentId : true) && (filter.projectId === undefined ? true : s.projectId === filter.projectId))
       .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
       .map(({ messages, ...rest }) => ({ ...rest, messageCount: messages.length }))
   }
 
   getSession(id: string): Session | null {
-    const f = this.sessionPath(id)
-    return existsSync(f) ? SessionSchema.parse(readJson(f)) : null
+    const v = this.kv.get(this.k('session', id))
+    return v === undefined ? null : SessionSchema.parse(v)
   }
 
   saveSession(s: Session): void {
     s.updatedAt = now()
-    writeJson(this.sessionPath(s.id), s)
+    this.kv.set(this.k('session', s.id), s)
   }
 
   createSession(agentId: string, projectId: string | null, title = 'New session'): Session {

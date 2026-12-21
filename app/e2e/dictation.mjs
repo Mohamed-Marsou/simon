@@ -2,12 +2,14 @@
 // presses the voice button, waits for the words to land in the text box, then presses Enter.
 // Usage: npm run build && npm run e2e -- path/to/16k-mono.wav "expected words"
 import { _electron as electron } from 'playwright-core'
+import { newData, unlock } from './helpers.mjs'
 
 const [, , wav, expected = ''] = process.argv
 if (!wav) { console.error('usage: npm run e2e -- file.wav "expected words"'); process.exit(2) }
 
-const app = await electron.launch({ args: ['.'], env: { ...process.env, SIMON_FAKE_MIC: wav } })
+const app = await electron.launch({ args: ['.'], env: { ...process.env, SIMON_NO_TRAY: '1', SIMON_DATA: newData(), SIMON_FAKE_MIC: wav } })
 const page = await app.firstWindow()
+await unlock(page)
 const fail = async (msg) => { console.error('FAIL:', msg); await app.close(); process.exit(1) }
 const log = []
 page.on('console', (m) => log.push(m.text()))
