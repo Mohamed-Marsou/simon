@@ -14,6 +14,7 @@ const api = {
     login: (id: string, password: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('auth:login', id, password),
     recover: (id: string, recoveryKey: string, password: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('auth:recover', id, recoveryKey, password),
     lock: (): Promise<void> => ipcRenderer.invoke('auth:lock'),
+    newRecoveryKey: (password: string): Promise<{ ok: boolean; value?: { recoveryKey: string }; error?: string }> => ipcRenderer.invoke('auth:newRecovery', password),
     changePassword: (oldPassword: string, newPassword: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('auth:password', oldPassword, newPassword),
     onLocked: (cb: () => void): (() => void) => { const h = (): void => cb(); ipcRenderer.on('auth:locked', h); return () => ipcRenderer.removeListener('auth:locked', h) }
   },

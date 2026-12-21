@@ -119,7 +119,7 @@ export function Gate({ children }: { children: (user: string, lock: () => void) 
   )
 }
 
-function RecoveryKey({ value, onDone }: { value: string; onDone: () => void }) {
+export function RecoveryKey({ value, onDone, label = 'Continue' }: { value: string; onDone: () => void; label?: string }) {
   const [saved, setSaved] = useState(false)
   const [copied, setCopied] = useState(false)
   return (
@@ -129,7 +129,7 @@ function RecoveryKey({ value, onDone }: { value: string; onDone: () => void }) {
       <code className={s.key}>{value}</code>
       <button className={s.ghost} onClick={() => { void navigator.clipboard.writeText(value); setCopied(true) }}><Icon name={copied ? 'check' : 'plus'} size={15} /> {copied ? 'Copied' : 'Copy key'}</button>
       <label className={s.check}><input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} /> I saved it</label>
-      <button className={s.primary} disabled={!saved} onClick={onDone}>Continue</button>
+      <button className={s.primary} disabled={!saved} onClick={onDone}>{label}</button>
     </div>
   )
 }

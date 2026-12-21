@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { RecoveryKey } from './Gate'
 import type { Settings } from '@shared/schema'
 import { VOICES } from '@shared/voices'
 import { useAppData } from '../data/AppData'
@@ -9,6 +10,8 @@ export function SettingsPage({ settings, onSettings, onFramework }: { settings: 
   const { workspace, refresh } = useAppData()
   const [words, setWords] = useState<string | null>(null)
   const [changing, setChanging] = useState(false)
+  const [askKey, setAskKey] = useState(false)
+  const [newKey, setNewKey] = useState<string | null>(null)
   const [pwMsg, setPwMsg] = useState('')
   useEffect(() => { void window.simon.words.get().then(setWords) }, [workspace.id])
   const update = async (patch: { voiceId?: string; projectLimit?: number; memoryLimit?: number }) => { await window.simon.workspaces.update(patch); await refresh() }
@@ -30,10 +33,14 @@ export function SettingsPage({ settings, onSettings, onFramework }: { settings: 
         <div className={s.inline}>
           <button type="button" onClick={() => void window.simon.auth.lock()}>Lock now</button>
           <button type="button" onClick={() => setChanging(!changing)}>Change password</button>
+          <button type="button" onClick={() => { setNewKey(null); setAskKey(!askKey) }}>Create a new recovery key</button>
           <button type="button" onClick={async () => { await window.simon.settings.set({ introDone: false }); window.location.reload() }}>Replay the intro</button>
         </div>
         {changing && <form className={s.inline} aria-label="Change password" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const r = await window.simon.auth.changePassword(String(f.get('old')), String(f.get('new'))); setPwMsg(r.ok ? 'Password changed.' : r.error === 'WRONG_PASSWORD' ? 'Current password is wrong.' : 'Use at least 8 characters.'); if (r.ok) setChanging(false) }}>
           <input name="old" type="password" placeholder="Current password" required /><input name="new" type="password" placeholder="New password" minLength={8} required /><button>Save</button></form>}
+        {askKey && !newKey && <form className={s.inline} aria-label="New recovery key" onSubmit={async (e) => { e.preventDefault(); const r = await window.simon.auth.newRecoveryKey(String(new FormData(e.currentTarget).get('pw'))); if (r.ok && r.value) setNewKey(r.value.recoveryKey); else setPwMsg(r.error === 'WRONG_PASSWORD' ? 'That password is not right.' : 'Could not make a new key.') }}>
+          <input name="pw" type="password" placeholder="Your password" required /><button>Make the key</button></form>}
+        {newKey && <RecoveryKey value={newKey} label="Done" onDone={() => { setNewKey(null); setAskKey(false); setPwMsg('New recovery key saved. The old one no longer works.') }} />}
         {pwMsg && <p className={s.dim} role="status">{pwMsg}</p>}
       </section>
       <section className={s.set}><h3>Names dictation should get right</h3>
