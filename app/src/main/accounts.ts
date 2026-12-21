@@ -92,6 +92,15 @@ export class Accounts {
     this.rewrap(this.find(id), key, newPassword)
   }
 
+  // A fresh recovery key. The old one stops working. Needs the password, so a shown key cannot be swapped by someone else.
+  newRecoveryKey(id: string, password: string): string {
+    const key = this.unlock(id, password), a = this.find(id)
+    const recoveryKey = newRecoveryKey(), recoverySalt = randomBytes(16)
+    const next: Account = { ...a, recoverySalt: recoverySalt.toString('base64'), byRecovery: sealValue(keyFromSecret(normaliseRecovery(recoveryKey), recoverySalt), key.toString('base64')).toString('base64') }
+    this.save(this.all().map((x) => (x.id === id ? next : x)))
+    return recoveryKey
+  }
+
   private rewrap(a: Account, key: Buffer, password: string): void {
     const salt = randomBytes(16)
     const next = { ...a, salt: salt.toString('base64'), byPassword: sealValue(keyFromSecret(password, salt), key.toString('base64')).toString('base64') }

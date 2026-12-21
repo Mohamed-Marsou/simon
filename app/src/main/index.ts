@@ -65,6 +65,10 @@ ipcMain.handle('auth:register', (_e, name: string, password: string) => attempt(
 ipcMain.handle('auth:login', (_e, id: string, password: string) => attempt(() => { startSession(String(id), accounts.unlock(String(id), String(password))) }))
 ipcMain.handle('auth:recover', (_e, id: string, recoveryKey: string, password: string) => attempt(() => { startSession(String(id), accounts.recover(String(id), String(recoveryKey), String(password))) }))
 ipcMain.handle('auth:lock', () => { unlocked = false; broadcast('auth:locked') })
+ipcMain.handle('auth:newRecovery', (_e, password: string) => attempt(() => {
+  if (!unlocked || !session_) throw new Error('LOCKED')
+  return { recoveryKey: accounts.newRecoveryKey(session_.id, String(password)) }
+}))
 ipcMain.handle('auth:password', (_e, oldPassword: string, newPassword: string) => attempt(() => {
   if (!unlocked || !session_) throw new Error('LOCKED')
   accounts.changePassword(session_.id, String(oldPassword), String(newPassword))

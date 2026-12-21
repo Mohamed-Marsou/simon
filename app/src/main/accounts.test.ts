@@ -48,6 +48,14 @@ describe('accounts', () => {
     expect(() => a.unlock(r.id, 'first password')).toThrow()
     expect(a.unlock(r.id, 'second password').equals(r.key)).toBe(true)
   })
+  it('makes a new recovery key and retires the old one', () => {
+    const a = fresh(), r = a.register('Mo', 'first password')
+    expect(() => a.newRecoveryKey(r.id, 'wrong password')).toThrow('WRONG_PASSWORD')
+    const next = a.newRecoveryKey(r.id, 'first password')
+    expect(next).not.toBe(r.recoveryKey); expect(next).toMatch(/^[A-Z2-9]{5}(-[A-Z2-9]{5}){3}$/)
+    expect(() => a.recover(r.id, r.recoveryKey, 'another password')).toThrow('WRONG_PASSWORD')
+    expect(a.recover(r.id, next, 'another password').equals(r.key)).toBe(true)
+  })
   it('slows down after repeated wrong passwords', () => {
     const a = fresh(), r = a.register('Mo', 'first password')
     for (let i = 0; i < 5; i++) expect(() => a.unlock(r.id, 'nope nope nope')).toThrow('WRONG_PASSWORD')
