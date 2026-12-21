@@ -13,7 +13,7 @@ function Rows({ rows, empty }: { rows: { name: string; value: number; label: str
   return <>{rows.map((r) => <div key={r.name} className={s.row}><span>{r.name}</span><div className={s.meter}><i style={{ width: `${(r.value / max) * 100}%` }} /></div><b>{r.label}</b></div>)}</>
 }
 
-export function AnalyticsPage({ limits }: { limits: Limits }) {
+export function AnalyticsPage({ limits, onDashboard }: { limits: Limits; onDashboard: () => void }) {
   const { workspace, projects, sessions } = useAppData()
   const [daily, setDaily] = useState<Record<string, number>>({})
   useEffect(() => { void window.simon.usage().then(setDaily) }, [sessions])
@@ -25,7 +25,7 @@ export function AnalyticsPage({ limits }: { limits: Limits }) {
   const by = (name: string, t: number) => ({ name, value: t, label: k(t) })
   return (
     <div className={s.page}>
-      <h1>Analytics</h1>
+      <div className={s.head}><h1>Analytics</h1><button className={s.dash} onClick={onDashboard}>Make the dashboard report</button></div>
       <div className={s.tiles}>
         <div><small>Tokens used</small><b>{k(tokens(sessions))}</b></div>
         <div><small>Sessions</small><b>{sessions.length}</b></div>

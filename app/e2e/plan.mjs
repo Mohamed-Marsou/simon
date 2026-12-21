@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const data = mkdtempSync(join(tmpdir(), 'simon-plan-'))
-const launch = () => electron.launch({ args: ['.'], env: { ...process.env, SIMON_NO_TRAY: '1', SIMON_DATA: data, SIMON_ENGINE: 'mock' } })
+const launch = () => electron.launch({ args: ['.'], env: { ...process.env, SIMON_NO_TRAY: '1', SIMON_TEMPLATE: 'pipeline', SIMON_DATA: data, SIMON_ENGINE: 'mock' } })
 let app = await launch()
 let page = await app.firstWindow()
 await unlock(page)

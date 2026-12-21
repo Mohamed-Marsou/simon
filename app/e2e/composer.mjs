@@ -19,7 +19,7 @@ await check(true, 'Analytics shows real numbers')
 await app.close()
 
 if (wav) {
-  app = await electron.launch({ args: ['.'], env: { ...process.env, SIMON_NO_TRAY: '1', SIMON_DATA: newData(), SIMON_ENGINE: 'mock', SIMON_FAKE_MIC: wav } })
+  app = await electron.launch({ args: ['.'], env: { ...process.env, SIMON_NO_TRAY: '1', SIMON_TEMPLATE: 'pipeline', SIMON_DATA: newData(), SIMON_ENGINE: 'mock', SIMON_FAKE_MIC: wav } })
   page = await app.firstWindow()
 await unlock(page)
   const ok = async (v, msg) => { if (!v) { console.error('FAIL:', msg); await app.close(); process.exit(1) } console.log('ok  ', msg) }

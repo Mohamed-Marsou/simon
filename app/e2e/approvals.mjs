@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const data = mkdtempSync(join(tmpdir(), 'simon-appr-'))
-const app = await electron.launch({ args: ['.'], env: { ...process.env, SIMON_NO_TRAY: '1', SIMON_DATA: data, SIMON_ENGINE: 'mock' } })
+const app = await electron.launch({ args: ['.'], env: { ...process.env, SIMON_NO_TRAY: '1', SIMON_TEMPLATE: 'pipeline', SIMON_DATA: data, SIMON_ENGINE: 'mock' } })
 const page = await app.firstWindow()
 await unlock(page)
 // Ask before searching, so the Allow/Deny card shows.

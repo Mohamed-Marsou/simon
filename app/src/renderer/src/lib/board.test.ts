@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { deriveBoard } from './board'
-import { SEED_AGENTS } from '@shared/seed'
+import { PIPELINE_PACK } from '@shared/templates'
+const SEED_AGENTS = PIPELINE_PACK.agents
 import type { Project } from '@shared/schema'
 
 const step = (id: string, state: 'todo' | 'done' | 'skipped') => ({ id, title: id, required: true, state })

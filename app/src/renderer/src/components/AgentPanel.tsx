@@ -4,8 +4,8 @@ import { Icon } from './icons/Icon'
 import { when } from '../lib/text'
 import s from './AgentPanel.module.scss'
 
-export function AgentPanel({ agentId, open, left, onClose, onOpenSession, onNewSession }: {
-  agentId: string; open: boolean; left: number; onClose: () => void
+export function AgentPanel({ agentId, open, left, onClose, onOpenSession, onNewSession, onSettings }: {
+  agentId: string; open: boolean; left: number; onClose: () => void; onSettings: (id: string) => void
   onOpenSession: (sessionId: string) => void; onNewSession: (agentId: string) => void
 }) {
   const { workspace, sessions, active } = useAppData()
@@ -24,8 +24,9 @@ export function AgentPanel({ agentId, open, left, onClose, onOpenSession, onNewS
       <aside className={`${s.panel} ${open ? s.open : ''} ${master ? s.master : ''}`} aria-hidden={!open} aria-label={`${agent?.name ?? ''} panel`}>
         <div className={s.head}>
           <span className={s.tile}>{master ? <Icon name="master" size={26} /> : <Icon agent={agent?.icon} size={24} />}</span>
-          <div><h3>{agent?.name}</h3><small>{master ? `${workspace.name} workspace` : steps ? `${steps.filter((x) => x.state === 'done').length}/${steps.length} steps` : 'No steps yet'}</small></div>
-          <button className={s.x} onClick={onClose} aria-label="Close panel"><Icon name="back" size={18} /></button>
+          <div><h3>{agent?.name}</h3><small>{master ? `${workspace.name} workspace` : agent?.kind === 'lead' ? 'Lead of a team' : steps ? `${steps.filter((x) => x.state === 'done').length}/${steps.length} steps` : 'No steps yet'}</small></div>
+          <button className={s.x} style={{ marginLeft: 'auto' }} onClick={() => onSettings(agentId)} aria-label="Agent settings" title="Agent settings"><Icon name="settings" size={17} /></button>
+          <button className={s.x} style={{ marginLeft: 0 }} onClick={onClose} aria-label="Close panel"><Icon name="back" size={18} /></button>
         </div>
         <p className={s.role}>{agent?.role}</p>
         <div className={s.stats}>

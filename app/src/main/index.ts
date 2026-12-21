@@ -2,6 +2,9 @@ import { app, BrowserWindow, ipcMain, session, shell, dialog, Tray, Menu, native
 import { join } from 'node:path'
 import { modelInstalled, transcribe, warmUp } from './stt'
 import { DataStore } from './store'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { FrameworkPackSchema } from '../shared/frameworkSchema'
+import { TEMPLATES, templateById } from '../shared/templates'
 import { ChatService } from './chat'
 import { ClaudeEngine, MockEngine } from './engine'
 import { Accounts } from './accounts'
@@ -44,7 +47,7 @@ function startSession(id: string, key: Buffer): void {
   const dir = accounts.userDir(id)
   const kv = new SqliteKv(join(dir, 'simon.db'), key)
   session_ = { id, name: info.name, kv }
-  store = new DataStore(join(dir, 'files'), kv)
+  store = new DataStore(join(dir, 'files'), kv, undefined, templateById(process.env['SIMON_TEMPLATE']))
   chat = new ChatService(store, process.env['SIMON_ENGINE'] === 'mock' ? new MockEngine() : new ClaudeEngine(app.isPackaged ? join(process.resourcesPath, 'app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe') : undefined), (ev) => broadcast('chat:event', ev))
   chat.closeStaleMissions()
   unlocked = true
@@ -123,11 +126,11 @@ secure('settings:get', () => store.settings())
 secure('settings:set', (_e, patch) => store.saveSettings(patch))
 secure('workspace:list', () => store.listWorkspaces())
 secure('workspace:switch', (_e, id: string) => guard(() => store.switchWorkspace(id)))
-secure('workspace:create', (_e, name: string) => guard(() => store.createWorkspace(name)))
-secure('workspace:update', (_e, patch: { voiceId?: string; projectLimit?: number; memoryLimit?: number }) => guard(() => {
+secure('workspace:create', (_e, name: string, template?: string) => guard(() => store.createWorkspace(name, template || 'general')))
+secure('workspace:update', (_e, patch: { voiceId?: string; projectLimit?: number; memoryLimit?: number; name?: string }) => guard(() => {
   const w = store.workspace()
   const clamp = (v: unknown, lo: number, hi: number, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d)
-  store.saveWorkspace({ ...w, voiceId: typeof patch.voiceId === 'string' ? patch.voiceId : w.voiceId, projectLimit: clamp(patch.projectLimit, 1, 99, w.projectLimit), memoryLimit: clamp(patch.memoryLimit, 30, 95, w.memoryLimit) })
+  store.saveWorkspace({ ...w, name: typeof patch.name === 'string' && patch.name.trim() ? patch.name.trim().slice(0, 30) : w.name, voiceId: typeof patch.voiceId === 'string' ? patch.voiceId : w.voiceId, projectLimit: clamp(patch.projectLimit, 1, 99, w.projectLimit), memoryLimit: clamp(patch.memoryLimit, 30, 95, w.memoryLimit) })
 }))
 secure('session:list', (_e, filter) => store.listSessions(filter ?? {}))
 secure('session:get', (_e, id: string) => store.getSession(id))
@@ -165,7 +168,28 @@ secure('plan:reject', (_e, sessionId: string, messageId: string) => {
 secure('session:fresh', async (_e, id: string) => {
   try { return { ok: true, session: await chat.freshSession(id) } } catch (e) { return { ok: false, error: (e as Error).message } }
 })
-secure('agent:add', (_e, name: string, icon: string, role?: string) => guard(() => store.addAgent(name, icon, role)))
+secure('agent:add', (_e, name: string, icon: string, role?: string, opts?: { kind?: 'lead' | 'specialist'; parent?: string }) => guard(() => store.addAgent(name, icon, role, opts)))
+secure('agent:update', (_e, id: string, patch) => guard(() => store.updateAgent(String(id), patch)))
+secure('agent:remove', (_e, id: string) => guard(() => store.removeAgent(String(id))))
+secure('framework:get', () => store.frameworkView())
+secure('framework:save', (_e, patch) => guard(() => store.saveFramework(patch)))
+secure('framework:export', async () => {
+  const pack = store.exportFramework()
+  const r = await dialog.showSaveDialog({ defaultPath: `${pack.id}-framework.json`, filters: [{ name: 'Simon framework', extensions: ['json'] }] })
+  if (r.canceled || !r.filePath) return { ok: false }
+  writeFileSync(r.filePath, JSON.stringify(pack, null, 2), 'utf8')
+  return { ok: true, path: r.filePath }
+})
+secure('framework:import', async (_e, name: string) => {
+  const r = await dialog.showOpenDialog({ properties: ['openFile'], filters: [{ name: 'Simon framework', extensions: ['json'] }] })
+  if (r.canceled || !r.filePaths[0]) return { ok: false }
+  return guard(() => { const pack = FrameworkPackSchema.parse(JSON.parse(readFileSync(r.filePaths[0], 'utf8'))); return store.createWorkspace(String(name) || pack.name, pack) })
+})
+secure('templates:list', () => TEMPLATES.map((t) => ({ id: t.id, name: t.name, description: t.description, agents: t.agents.filter((a) => a.kind !== 'master').length })))
+secure('dashboard:make', () => store.writeDashboard())
+secure('dashboard:open', (_e, path: string) => { void shell.openPath(String(path)) })
+secure('project:convert', (_e, id: string) => guard(() => store.startDelivery(String(id))))
+secure('agent:folder', (_e, id: string) => { void shell.openPath(join(store.framework().dir, 'playbooks', String(id))) })
 secure('inbox:list', () => chat.inbox())
 secure('approval:list', () => chat.approvals())
 secure('approval:respond', (_e, id: string, allow: boolean) => chat.respond(id, Boolean(allow)))

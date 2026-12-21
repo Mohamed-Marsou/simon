@@ -4,8 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DataStore, slugify } from './store'
 
+import { PIPELINE_PACK } from '../shared/templates'
+const mk = (dir: string): DataStore => new DataStore(dir, undefined, undefined, PIPELINE_PACK)
 let store: DataStore
-beforeEach(() => { store = new DataStore(mkdtempSync(join(tmpdir(), 'simon-store-'))) })
+beforeEach(() => { store = mk(mkdtempSync(join(tmpdir(), 'simon-store-'))) })
 
 describe('DataStore', () => {
   it('seeds the Altio workspace bound to the Simon voice', () => {
@@ -15,7 +17,7 @@ describe('DataStore', () => {
   it('creates projects with unique ids and persists them', () => {
     const a = store.createProject('Clinic website'), b = store.createProject('Clinic website')
     expect(a.id).toBe('clinic-website'); expect(b.id).toBe('clinic-website-2')
-    expect(new DataStore(store.root).listProjects().map((p) => p.name)).toEqual(['Clinic website', 'Clinic website'])
+    expect(mk(store.root).listProjects().map((p) => p.name)).toEqual(['Clinic website', 'Clinic website'])
   })
   it('slugifies awkward names', () => expect(slugify('  Café « Halfway »! ')).toBe('cafe-halfway'))
   it('applies a plan: writes plan.md and numbered steps', () => {
@@ -71,7 +73,7 @@ describe('workspaces and settings', () => {
     store.createProject('Altio thing')
     const id = store.createWorkspace('Personal')
     expect(store.workspaceId).toBe(id); expect(store.listProjects()).toEqual([])
-    expect(new DataStore(store.root).workspaceId).toBe(id) // remembered
+    expect(mk(store.root).workspaceId).toBe(id) // remembered
     store.switchWorkspace('altio'); expect(store.listProjects()).toHaveLength(1)
     expect(() => store.switchWorkspace('nope')).toThrow('WORKSPACE_NOT_FOUND')
   })

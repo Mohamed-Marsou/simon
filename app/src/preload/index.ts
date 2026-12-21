@@ -1,7 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { ChatEvent, PendingApproval } from '../main/chat'
+import type { Framework } from '../shared/frameworkSchema'
 import type { Settings, ProjectEvent, StepActionName, Project, Session, SessionSummary, Workspace } from '../shared/schema'
 
+export interface FrameworkView { dir: string; config: Framework; rules: string; goals: string; instructions: Record<string, string>; playbooks: Record<string, { name: string; text: string }[]>; knowledge: { name: string; text: string }[] }
+export interface FrameworkPatch { config?: Partial<Framework>; rules?: string; goals?: string; instruction?: { agentId: string; text: string }; playbook?: { agentId: string; name: string; text: string }; deletePlaybook?: { agentId: string; name: string }; knowledge?: { name: string; text: string } }
 export interface SttResult { ok: boolean; text?: string; error?: string }
 
 const api = {
@@ -30,11 +33,17 @@ const api = {
   workspaces: {
     list: (): Promise<{ id: string; name: string }[]> => ipcRenderer.invoke('workspace:list'),
     switch: (id: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('workspace:switch', id),
-    create: (name: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('workspace:create', name),
-    update: (patch: { voiceId?: string; projectLimit?: number; memoryLimit?: number }): Promise<{ ok: boolean }> => ipcRenderer.invoke('workspace:update', patch)
+    create: (name: string, template?: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('workspace:create', name, template),
+    templates: (): Promise<{ id: string; name: string; description: string; agents: number }[]> => ipcRenderer.invoke('templates:list'),
+    importFramework: (name: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('framework:import', name),
+    exportFramework: (): Promise<{ ok: boolean; path?: string }> => ipcRenderer.invoke('framework:export'),
+    update: (patch: { voiceId?: string; projectLimit?: number; memoryLimit?: number; name?: string }): Promise<{ ok: boolean }> => ipcRenderer.invoke('workspace:update', patch)
   },
   agents: {
-    add: (name: string, icon: string, role?: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('agent:add', name, icon, role)
+    add: (name: string, icon: string, role?: string, opts?: { kind?: 'lead' | 'specialist'; parent?: string }): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('agent:add', name, icon, role, opts),
+    update: (id: string, patch: { name?: string; icon?: string; role?: string; kind?: 'lead' | 'specialist'; parent?: string | null }): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('agent:update', id, patch),
+    remove: (id: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('agent:remove', id),
+    openFolder: (id: string): Promise<void> => ipcRenderer.invoke('agent:folder', id)
   },
   steps: {
     action: (projectId: string, stepId: string, action: StepActionName, text?: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('step:action', projectId, stepId, action, text),
@@ -65,6 +74,15 @@ const api = {
     }
   },
   openLink: (url: string): Promise<void> => ipcRenderer.invoke('link:open', url),
+  framework: {
+    get: (): Promise<FrameworkView> => ipcRenderer.invoke('framework:get'),
+    save: (patch: FrameworkPatch): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('framework:save', patch)
+  },
+  dashboard: {
+    make: (): Promise<{ html: string; path: string }> => ipcRenderer.invoke('dashboard:make'),
+    open: (path: string): Promise<void> => ipcRenderer.invoke('dashboard:open', path)
+  },
+  convertProject: (id: string): Promise<{ ok: boolean; value?: Project; error?: string }> => ipcRenderer.invoke('project:convert', id),
   usage: (): Promise<Record<string, number>> => ipcRenderer.invoke('usage:get'),
   attach: (projectId: string | null): Promise<string[]> => ipcRenderer.invoke('file:attach', projectId),
   words: {

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const data = mkdtempSync(join(tmpdir(), 'simon-data-'))
-const launch = () => electron.launch({ args: ['.'], env: { ...process.env, SIMON_DATA: data } })
+const launch = () => electron.launch({ args: ['.'], env: { ...process.env, SIMON_DATA: data, SIMON_NO_TRAY: '1', SIMON_TEMPLATE: 'pipeline' } })
 const check = (ok, msg) => { if (!ok) { console.error('FAIL:', msg); process.exit(1) } console.log('ok  ', msg) }
 
 let app = await launch()

@@ -5,7 +5,9 @@ export const AgentSchema = z.object({
   name: z.string(),
   icon: z.string(),
   prefix: z.string(), // step id prefix, e.g. SK
-  role: z.string()
+  role: z.string(),
+  kind: z.enum(['master', 'lead', 'specialist']).default('specialist'),
+  parent: z.string().optional() // the lead this specialist works under
 })
 export type AgentDef = z.infer<typeof AgentSchema>
 
@@ -16,6 +18,7 @@ export const WorkspaceSchema = z.object({
   accent: z.string().default('#5b9dff'),
   projectLimit: z.number().default(5),
   memoryLimit: z.number().default(70),
+  framework: z.string().default('altio'), // name of the framework this workspace uses
   agents: z.array(AgentSchema)
 })
 export type Workspace = z.infer<typeof WorkspaceSchema>
@@ -55,6 +58,7 @@ export const ProjectSchema = z.object({
   name: z.string(),
   createdAt: z.string(),
   hasPlan: z.boolean().default(false),
+  type: z.string().optional(), // project type from the framework, e.g. landing-page
   checklists: z.record(z.string(), z.array(StepSchema)).default({}),
   order: z.array(z.string()).optional(), // the owner's order of agents, when it differs from the workspace
   side: z.array(z.string()).optional() // agents working on the side: they block nobody
@@ -75,6 +79,7 @@ export type PlanProposal = z.infer<typeof PlanProposalSchema>
 // Things the master brain can do when the owner asks: move them to an agent, send agents to work on their own.
 export const ActionsSchema = z.object({
   open: z.string().optional(),
+  dashboard: z.boolean().optional(), // build the dashboard report
   background: z.array(z.object({ agent: z.string(), task: z.string().min(1) })).default([])
 })
 export type Actions = z.infer<typeof ActionsSchema>
