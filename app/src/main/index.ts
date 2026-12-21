@@ -1,9 +1,12 @@
-import { app, BrowserWindow, ipcMain, session, shell, dialog } from 'electron'
+import { app, BrowserWindow, ipcMain, session, shell, dialog, Tray, Menu, nativeImage } from 'electron'
 import { join } from 'node:path'
 import { modelInstalled, transcribe, warmUp } from './stt'
 import { DataStore } from './store'
 import { ChatService } from './chat'
 import { ClaudeEngine, MockEngine } from './engine'
+import { Accounts } from './accounts'
+import { SqliteKv, type Kv } from './kv'
+import { APP_ICON, TRAY_ICON } from './icon'
 
 // Test hook: feed a wav file to the microphone instead of a real device.
 if (process.env['SIMON_FAKE_MIC']) {
@@ -17,6 +20,52 @@ const root = (): string => process.env['SIMON_ROOT'] ?? (app.isPackaged ? proces
 let store: DataStore
 let chat: ChatService
 const dataRoot = (): string => process.env['SIMON_DATA'] ?? join(app.getPath('userData'), 'data')
+const accounts = new Accounts(dataRoot())
+let session_: { id: string; name: string; kv: Kv } | null = null
+let unlocked = false
+let quitting = false
+let tray: Tray | null = null
+let trayTold = false
+
+// Everything that touches data refuses to run while the app is locked.
+function secure(channel: string, fn: (e: Electron.IpcMainInvokeEvent, ...a: any[]) => unknown): void {
+  ipcMain.handle(channel, (e, ...a) => {
+    if (!unlocked) throw new Error('LOCKED')
+    return fn(e, ...a)
+  })
+}
+
+const broadcast = (channel: string, payload?: unknown): void => { for (const w of BrowserWindow.getAllWindows()) w.webContents.send(channel, payload) }
+
+function startSession(id: string, key: Buffer): void {
+  if (session_ && session_.id === id) { unlocked = true; return }
+  if (session_) { chat.stopAll(); session_.kv.close() }
+  const info = accounts.list().find((a) => a.id === id)!
+  const dir = accounts.userDir(id)
+  const kv = new SqliteKv(join(dir, 'simon.db'), key)
+  session_ = { id, name: info.name, kv }
+  store = new DataStore(join(dir, 'files'), kv)
+  chat = new ChatService(store, process.env['SIMON_ENGINE'] === 'mock' ? new MockEngine() : new ClaudeEngine(app.isPackaged ? join(process.resourcesPath, 'app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe') : undefined), (ev) => broadcast('chat:event', ev))
+  chat.closeStaleMissions()
+  unlocked = true
+}
+
+const authState = (): { accounts: { id: string; name: string }[]; unlocked: boolean; user: string | null } => ({ accounts: accounts.list(), unlocked, user: unlocked ? session_?.name ?? null : null })
+const attempt = <T>(fn: () => T): { ok: true; value: T } | { ok: false; error: string } => { try { return { ok: true, value: fn() } } catch (e) { return { ok: false, error: (e as Error).message } } }
+
+ipcMain.handle('auth:state', () => authState())
+ipcMain.handle('auth:register', (_e, name: string, password: string) => attempt(() => {
+  const r = accounts.register(String(name), String(password))
+  startSession(r.id, r.key)
+  return { recoveryKey: r.recoveryKey }
+}))
+ipcMain.handle('auth:login', (_e, id: string, password: string) => attempt(() => { startSession(String(id), accounts.unlock(String(id), String(password))) }))
+ipcMain.handle('auth:recover', (_e, id: string, recoveryKey: string, password: string) => attempt(() => { startSession(String(id), accounts.recover(String(id), String(recoveryKey), String(password))) }))
+ipcMain.handle('auth:lock', () => { unlocked = false; broadcast('auth:locked') })
+ipcMain.handle('auth:password', (_e, oldPassword: string, newPassword: string) => attempt(() => {
+  if (!unlocked || !session_) throw new Error('LOCKED')
+  accounts.changePassword(session_.id, String(oldPassword), String(newPassword))
+}))
 
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -25,6 +74,7 @@ function createWindow(): BrowserWindow {
     minWidth: 1100,
     minHeight: 700,
     backgroundColor: '#0a0a0d',
+    icon: nativeImage.createFromDataURL(APP_ICON),
     show: false,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -34,6 +84,14 @@ function createWindow(): BrowserWindow {
     }
   })
   win.once('ready-to-show', () => win.show())
+  // The X button hides the window. Agents keep working. Quit from the tray icon.
+  win.on('close', (e) => {
+    if (quitting || process.env['SIMON_NO_TRAY']) return
+    e.preventDefault()
+    win.hide()
+    if (unlocked && store?.settings().lockOnClose) { unlocked = false; broadcast('auth:locked') }
+    if (!trayTold) { trayTold = true; tray?.displayBalloon({ title: 'Simon is still running', content: 'Agents keep working in the background. Use the tray icon to open or quit.' }) }
+  })
 
   if (process.env['ELECTRON_RENDERER_URL']) win.loadURL(process.env['ELECTRON_RENDERER_URL'])
   else win.loadFile(join(__dirname, '../renderer/index.html'))
@@ -45,54 +103,54 @@ ipcMain.handle('stt:status', () => ({ installed: modelInstalled(root()) }))
 ipcMain.handle('stt:warmup', async () => {
   try { await warmUp(root()); return { ok: true } } catch (e) { return { ok: false, error: (e as Error).message } }
 })
-ipcMain.handle('stt:transcribe', async (_e, pcm: Float32Array) => {
+secure('stt:transcribe', async (_e, pcm: Float32Array) => {
   try { return { ok: true, text: await transcribe(root(), pcm, store.wordList()) } } catch (e) { return { ok: false, error: (e as Error).message } }
 })
 
-ipcMain.handle('data:load', () => ({ workspace: store.workspace(), projects: store.listProjects() }))
-ipcMain.handle('project:create', (_e, name: string) => store.createProject(String(name).slice(0, 80)))
+secure('data:load', () => ({ workspace: store.workspace(), projects: store.listProjects() }))
+secure('project:create', (_e, name: string) => store.createProject(String(name).slice(0, 80)))
 const guard = <T>(fn: () => T): { ok: true; value: T } | { ok: false; error: string } => {
   try { return { ok: true, value: fn() } } catch (e) { return { ok: false, error: (e as Error).message } }
 }
-ipcMain.handle('step:action', (_e, pid: string, sid: string, action, text?: string) => guard(() => chat.stepAction(pid, sid, action, text)))
-ipcMain.handle('step:add', (_e, pid: string, agentId: string, title: string, required: boolean) => guard(() => store.addStep(pid, agentId, title, required)))
-ipcMain.handle('project:events', (_e, pid: string) => store.events(pid))
-ipcMain.handle('project:docs', (_e, pid: string) => ({ notes: store.readNotes(pid), files: store.listDocs(pid).filter((f) => f !== 'notes.md').map((name) => ({ name, text: store.readDoc(pid, name) })) }))
-ipcMain.handle('project:folder', (_e, pid: string) => { if (store.getProject(pid)) void shell.openPath(store.projectDir(pid)) })
-ipcMain.handle('framework:folder', () => { void shell.openPath(store.framework().dir) })
-ipcMain.handle('project:notes', (_e, pid: string, text: string) => guard(() => store.saveNotes(pid, String(text))))
-ipcMain.handle('settings:get', () => store.settings())
-ipcMain.handle('settings:set', (_e, patch) => store.saveSettings(patch))
-ipcMain.handle('workspace:list', () => store.listWorkspaces())
-ipcMain.handle('workspace:switch', (_e, id: string) => guard(() => store.switchWorkspace(id)))
-ipcMain.handle('workspace:create', (_e, name: string) => guard(() => store.createWorkspace(name)))
-ipcMain.handle('workspace:update', (_e, patch: { voiceId?: string; projectLimit?: number; memoryLimit?: number }) => guard(() => {
+secure('step:action', (_e, pid: string, sid: string, action, text?: string) => guard(() => chat.stepAction(pid, sid, action, text)))
+secure('step:add', (_e, pid: string, agentId: string, title: string, required: boolean) => guard(() => store.addStep(pid, agentId, title, required)))
+secure('project:events', (_e, pid: string) => store.events(pid))
+secure('project:docs', (_e, pid: string) => ({ notes: store.readNotes(pid), files: store.listDocs(pid).filter((f) => f !== 'notes.md').map((name) => ({ name, text: store.readDoc(pid, name) })) }))
+secure('project:folder', (_e, pid: string) => { if (store.getProject(pid)) void shell.openPath(store.projectDir(pid)) })
+secure('framework:folder', () => { void shell.openPath(store.framework().dir) })
+secure('project:notes', (_e, pid: string, text: string) => guard(() => store.saveNotes(pid, String(text))))
+secure('settings:get', () => store.settings())
+secure('settings:set', (_e, patch) => store.saveSettings(patch))
+secure('workspace:list', () => store.listWorkspaces())
+secure('workspace:switch', (_e, id: string) => guard(() => store.switchWorkspace(id)))
+secure('workspace:create', (_e, name: string) => guard(() => store.createWorkspace(name)))
+secure('workspace:update', (_e, patch: { voiceId?: string; projectLimit?: number; memoryLimit?: number }) => guard(() => {
   const w = store.workspace()
   const clamp = (v: unknown, lo: number, hi: number, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d)
   store.saveWorkspace({ ...w, voiceId: typeof patch.voiceId === 'string' ? patch.voiceId : w.voiceId, projectLimit: clamp(patch.projectLimit, 1, 99, w.projectLimit), memoryLimit: clamp(patch.memoryLimit, 30, 95, w.memoryLimit) })
 }))
-ipcMain.handle('session:list', (_e, filter) => store.listSessions(filter ?? {}))
-ipcMain.handle('session:get', (_e, id: string) => store.getSession(id))
-ipcMain.handle('session:seen', (_e, id: string) => chat.markSeen(id))
-ipcMain.handle('usage:get', () => store.usage())
-ipcMain.handle('file:attach', async (_e, projectId: string | null) => {
+secure('session:list', (_e, filter) => store.listSessions(filter ?? {}))
+secure('session:get', (_e, id: string) => store.getSession(id))
+secure('session:seen', (_e, id: string) => chat.markSeen(id))
+secure('usage:get', () => store.usage())
+secure('file:attach', async (_e, projectId: string | null) => {
   const r = await dialog.showOpenDialog({ properties: ['openFile', 'multiSelections'] })
   return r.canceled ? [] : r.filePaths.slice(0, 10).map((f) => store.attach(projectId, f))
 })
-ipcMain.handle('words:get', () => store.readWords())
-ipcMain.handle('words:set', (_e, text: string) => store.saveWords(String(text).slice(0, 5000)))
-ipcMain.handle('link:open', (_e, url: string) => { if (/^https?:\/\//i.test(String(url))) void shell.openExternal(String(url)) })
-ipcMain.handle('actions:run', (_e, sessionId: string, messageId: string) => {
+secure('words:get', () => store.readWords())
+secure('words:set', (_e, text: string) => store.saveWords(String(text).slice(0, 5000)))
+secure('link:open', (_e, url: string) => { if (/^https?:\/\//i.test(String(url))) void shell.openExternal(String(url)) })
+secure('actions:run', (_e, sessionId: string, messageId: string) => {
   try { void chat.runActions(sessionId, messageId).catch(() => undefined); return { ok: true } } catch (e) { return { ok: false, error: (e as Error).message } }
 })
-ipcMain.handle('actions:dismiss', (_e, sessionId: string, messageId: string) => guard(() => chat.dismissActions(sessionId, messageId)))
-ipcMain.handle('session:create', (_e, agentId: string, projectId: string | null, title?: string) => store.createSession(agentId, projectId, title))
+secure('actions:dismiss', (_e, sessionId: string, messageId: string) => guard(() => chat.dismissActions(sessionId, messageId)))
+secure('session:create', (_e, agentId: string, projectId: string | null, title?: string) => store.createSession(agentId, projectId, title))
 
-ipcMain.handle('chat:send', async (_e, sessionId: string, text: string) => {
+secure('chat:send', async (_e, sessionId: string, text: string) => {
   try { await chat.send(sessionId, String(text)); return { ok: true } } catch (e) { return { ok: false, error: (e as Error).message } }
 })
-ipcMain.handle('chat:stop', (_e, sessionId: string) => chat.stop(sessionId))
-ipcMain.handle('plan:approve', (_e, sessionId: string, messageId: string) => {
+secure('chat:stop', (_e, sessionId: string) => chat.stop(sessionId))
+secure('plan:approve', (_e, sessionId: string, messageId: string) => {
   try {
     const project = chat.approvePlan(sessionId, messageId)
     const proposed = store.getSession(sessionId)?.messages.find((m) => m.id === messageId)?.actionsState === 'pending'
@@ -101,35 +159,55 @@ ipcMain.handle('plan:approve', (_e, sessionId: string, messageId: string) => {
     return { ok: true, project }
   } catch (e) { return { ok: false, error: (e as Error).message } }
 })
-ipcMain.handle('plan:reject', (_e, sessionId: string, messageId: string) => {
+secure('plan:reject', (_e, sessionId: string, messageId: string) => {
   try { chat.rejectPlan(sessionId, messageId); return { ok: true } } catch (e) { return { ok: false, error: (e as Error).message } }
 })
-ipcMain.handle('session:fresh', async (_e, id: string) => {
+secure('session:fresh', async (_e, id: string) => {
   try { return { ok: true, session: await chat.freshSession(id) } } catch (e) { return { ok: false, error: (e as Error).message } }
 })
-ipcMain.handle('agent:add', (_e, name: string, icon: string, role?: string) => guard(() => store.addAgent(name, icon, role)))
-ipcMain.handle('inbox:list', () => chat.inbox())
-ipcMain.handle('approval:list', () => chat.approvals())
-ipcMain.handle('approval:respond', (_e, id: string, allow: boolean) => chat.respond(id, Boolean(allow)))
-ipcMain.handle('limits:get', () => store.getLimits())
-ipcMain.handle('chat:running', (_e, sessionId: string) => chat.isRunning(sessionId))
+secure('agent:add', (_e, name: string, icon: string, role?: string) => guard(() => store.addAgent(name, icon, role)))
+secure('inbox:list', () => chat.inbox())
+secure('approval:list', () => chat.approvals())
+secure('approval:respond', (_e, id: string, allow: boolean) => chat.respond(id, Boolean(allow)))
+secure('limits:get', () => store.getLimits())
+secure('chat:running', (_e, sessionId: string) => chat.isRunning(sessionId))
+
+function showWindow(): void {
+  const w = BrowserWindow.getAllWindows()[0] ?? createWindow()
+  if (w.isMinimized()) w.restore()
+  w.show(); w.focus()
+}
+
+function quitApp(): void {
+  if (chat && chat.busy() > 0) {
+    const sure = dialog.showMessageBoxSync({ type: 'warning', buttons: ['Keep working', 'Quit anyway'], defaultId: 0, cancelId: 0, message: `${chat.busy()} agent${chat.busy() === 1 ? ' is' : 's are'} still working.`, detail: 'Quitting stops them.' })
+    if (sure === 0) return
+  }
+  quitting = true
+  app.quit()
+}
+
+if (!process.env['SIMON_DATA'] && !app.requestSingleInstanceLock()) app.quit()
+else app.on('second-instance', showWindow)
+
+app.on('before-quit', () => { quitting = true })
 
 app.whenReady().then(() => {
-  store = new DataStore(dataRoot())
-  chat = new ChatService(store, process.env['SIMON_ENGINE'] === 'mock' ? new MockEngine() : new ClaudeEngine(app.isPackaged ? join(process.resourcesPath, 'app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe') : undefined), (ev) => {
-    for (const w of BrowserWindow.getAllWindows()) w.webContents.send('chat:event', ev)
-  })
+  app.setAppUserModelId('com.mtm.simon')
   // Only the microphone is allowed, and only for our own pages.
   session.defaultSession.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'media'))
   session.defaultSession.setPermissionCheckHandler((_wc, permission) => permission === 'media')
+  if (!process.env['SIMON_NO_TRAY']) {
+    tray = new Tray(nativeImage.createFromDataURL(TRAY_ICON))
+    tray.setToolTip('Simon')
+    tray.setContextMenu(Menu.buildFromTemplate([{ label: 'Open Simon', click: showWindow }, { type: 'separator' }, { label: 'Quit Simon', click: quitApp }]))
+    tray.on('click', showWindow)
+  }
   createWindow()
-  chat.closeStaleMissions()
   warmUp(root()).catch(() => undefined) // load the model in the background so the first press is fast
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
-  })
+  app.on('activate', showWindow)
 })
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
+  if (process.platform !== 'darwin' && (quitting || process.env['SIMON_NO_TRAY'])) app.quit()
 })

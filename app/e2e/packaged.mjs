@@ -2,10 +2,11 @@
 // Usage: node e2e/packaged.mjs path/to/16k-mono.wav   (after npm run dist)
 import { _electron as electron } from 'playwright-core'
 import { resolve } from 'node:path'
-import { newData } from './helpers.mjs'
+import { newData, unlock } from './helpers.mjs'
 
-const app = await electron.launch({ executablePath: resolve('dist/win-unpacked/Simon.exe'), env: { ...process.env, SIMON_DATA: newData(), SIMON_ENGINE: 'mock', SIMON_FAKE_MIC: process.argv[2] } })
+const app = await electron.launch({ executablePath: resolve('dist/win-unpacked/Simon.exe'), env: { ...process.env, SIMON_NO_TRAY: '1', SIMON_DATA: newData(), SIMON_ENGINE: 'mock', SIMON_FAKE_MIC: process.argv[2] } })
 const page = await app.firstWindow()
+await unlock(page)
 await page.getByLabel('Message').waitFor()
 console.log('ok   installed app opens')
 const mic = page.getByRole('button', { name: 'Voice activation' }).last()

@@ -8,6 +8,8 @@ import s from './Pages.module.scss'
 export function SettingsPage({ settings, onSettings }: { settings: Settings; onSettings: (p: Partial<Settings>) => void }) {
   const { workspace, refresh } = useAppData()
   const [words, setWords] = useState<string | null>(null)
+  const [changing, setChanging] = useState(false)
+  const [pwMsg, setPwMsg] = useState('')
   useEffect(() => { void window.simon.words.get().then(setWords) }, [workspace.id])
   const update = async (patch: { voiceId?: string; projectLimit?: number; memoryLimit?: number }) => { await window.simon.workspaces.update(patch); await refresh() }
   return (
@@ -17,6 +19,18 @@ export function SettingsPage({ settings, onSettings }: { settings: Settings; onS
         {VOICES.map((v) => <label key={v.id}><input type="radio" name="voice" checked={workspace.voiceId === v.id} onChange={() => void update({ voiceId: v.id })} />
           <b>{v.name}</b><span>{v.description}</span><button type="button" onClick={() => speak(`Hello, this is ${v.name}.`, v.id)}>Preview</button></label>)}
         <label><input type="checkbox" checked={settings.speakReplies} onChange={(e) => onSettings({ speakReplies: e.target.checked })} />Read replies aloud</label>
+      </section>
+      <section className={s.set}><h3>Security</h3>
+        <label><input type="checkbox" checked={settings.lockOnClose} onChange={(e) => onSettings({ lockOnClose: e.target.checked })} />Ask for my password when I reopen the window</label>
+        <p className={s.dim}>Closing the window with X keeps your agents working in the tray. Quit from the tray icon.</p>
+        <div className={s.inline}>
+          <button type="button" onClick={() => void window.simon.auth.lock()}>Lock now</button>
+          <button type="button" onClick={() => setChanging(!changing)}>Change password</button>
+          <button type="button" onClick={async () => { await window.simon.settings.set({ introDone: false }); window.location.reload() }}>Replay the intro</button>
+        </div>
+        {changing && <form className={s.inline} aria-label="Change password" onSubmit={async (e) => { e.preventDefault(); const f = new FormData(e.currentTarget); const r = await window.simon.auth.changePassword(String(f.get('old')), String(f.get('new'))); setPwMsg(r.ok ? 'Password changed.' : r.error === 'WRONG_PASSWORD' ? 'Current password is wrong.' : 'Use at least 8 characters.'); if (r.ok) setChanging(false) }}>
+          <input name="old" type="password" placeholder="Current password" required /><input name="new" type="password" placeholder="New password" minLength={8} required /><button>Save</button></form>}
+        {pwMsg && <p className={s.dim} role="status">{pwMsg}</p>}
       </section>
       <section className={s.set}><h3>Names dictation should get right</h3>
         <p className={s.dim}>One per line, such as client names. Words that sound close are corrected to these.</p>

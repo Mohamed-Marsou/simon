@@ -1,15 +1,40 @@
 import { _electron as electron } from 'playwright-core'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+
+// Creates the test account the first time and logs in afterwards. Skips the intro.
+export async function unlock(page, name = 'Tester', password = 'test-pass-123') {
+  const form = page.locator('form[aria-label="Create account"], form[aria-label="Log in"]').first()
+  await form.waitFor()
+  if (await page.locator('form[aria-label="Create account"]').count()) {
+    await page.getByLabel('Your name').fill(name)
+    await page.getByLabel('Password', { exact: true }).fill(password)
+    await page.getByLabel('Repeat password').fill(password)
+    await page.getByRole('button', { name: 'Create account' }).click()
+    await page.getByLabel('I saved it').check()
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.getByRole('button', { name: 'Skip' }).click()
+  } else {
+    await page.getByLabel('Password').fill(password)
+    await page.getByRole('button', { name: 'Log in' }).click()
+  }
+  await page.getByLabel('Message').waitFor()
+}
+
+// Where one account keeps its plain files (documents agents read). The account folder appears at sign-up.
+export function filesRoot(data) {
+  const users = join(data, 'users')
+  return join(users, readdirSync(users)[0], 'files')
+}
 
 export const newData = () => mkdtempSync(join(tmpdir(), 'simon-e2e-'))
 
 export async function start(data) {
-  const app = await electron.launch({ args: ['.'], env: { ...process.env, SIMON_DATA: data, SIMON_ENGINE: 'mock' } })
+  const app = await electron.launch({ args: ['.'], env: { ...process.env, SIMON_DATA: data, SIMON_ENGINE: 'mock', SIMON_NO_TRAY: '1' } })
   const page = await app.firstWindow()
   page.setDefaultTimeout(15000)
-  await page.getByLabel('Message').waitFor()
+  await unlock(page)
   const check = async (ok, msg) => { if (!ok) { console.error('FAIL:', msg); await app.close(); process.exit(1) } console.log('ok  ', msg) }
   const say = async (text) => { await page.waitForSelector('button[aria-label="Send"]'); const b = page.getByLabel('Message'); await b.fill(text); await b.press('Enter') }
   // Interview the mock master brain and approve its plan, leaving the board open.

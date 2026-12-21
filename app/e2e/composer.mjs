@@ -1,5 +1,5 @@
 // Composer: message appears at once, long prompts fold, recording shows a warning and can be extended, agent panel toggles.
-import { newData, start } from './helpers.mjs'
+import { newData, start, unlock } from './helpers.mjs'
 import { _electron as electron } from 'playwright-core'
 
 const wav = process.argv[2]
@@ -19,8 +19,9 @@ await check(true, 'Analytics shows real numbers')
 await app.close()
 
 if (wav) {
-  app = await electron.launch({ args: ['.'], env: { ...process.env, SIMON_DATA: newData(), SIMON_ENGINE: 'mock', SIMON_FAKE_MIC: wav } })
+  app = await electron.launch({ args: ['.'], env: { ...process.env, SIMON_NO_TRAY: '1', SIMON_DATA: newData(), SIMON_ENGINE: 'mock', SIMON_FAKE_MIC: wav } })
   page = await app.firstWindow()
+await unlock(page)
   const ok = async (v, msg) => { if (!v) { console.error('FAIL:', msg); await app.close(); process.exit(1) } console.log('ok  ', msg) }
   await page.getByLabel('Message').waitFor()
   await page.evaluate(() => localStorage.setItem('simon.recordSeconds', '22'))

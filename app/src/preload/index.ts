@@ -5,6 +5,15 @@ import type { Settings, ProjectEvent, StepActionName, Project, Session, SessionS
 export interface SttResult { ok: boolean; text?: string; error?: string }
 
 const api = {
+  auth: {
+    state: (): Promise<{ accounts: { id: string; name: string }[]; unlocked: boolean; user: string | null }> => ipcRenderer.invoke('auth:state'),
+    register: (name: string, password: string): Promise<{ ok: boolean; value?: { recoveryKey: string }; error?: string }> => ipcRenderer.invoke('auth:register', name, password),
+    login: (id: string, password: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('auth:login', id, password),
+    recover: (id: string, recoveryKey: string, password: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('auth:recover', id, recoveryKey, password),
+    lock: (): Promise<void> => ipcRenderer.invoke('auth:lock'),
+    changePassword: (oldPassword: string, newPassword: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('auth:password', oldPassword, newPassword),
+    onLocked: (cb: () => void): (() => void) => { const h = (): void => cb(); ipcRenderer.on('auth:locked', h); return () => ipcRenderer.removeListener('auth:locked', h) }
+  },
   version: (): Promise<string> => ipcRenderer.invoke('app:version'),
   data: {
     load: (): Promise<{ workspace: Workspace; projects: Project[] }> => ipcRenderer.invoke('data:load'),
