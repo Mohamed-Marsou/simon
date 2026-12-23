@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { ChatEvent, PendingApproval } from '../main/chat'
+import type { MovePreview } from '../main/move'
 import type { Framework } from '../shared/frameworkSchema'
 import type { Settings, ProjectEvent, StepActionName, Project, Session, SessionSummary, Workspace } from '../shared/schema'
 
@@ -82,6 +83,10 @@ const api = {
   dashboard: {
     make: (): Promise<{ html: string; path: string }> => ipcRenderer.invoke('dashboard:make'),
     open: (path: string): Promise<void> => ipcRenderer.invoke('dashboard:open', path)
+  },
+  move: {
+    preview: (projectId: string, to: string): Promise<{ ok: boolean; value?: MovePreview; error?: string }> => ipcRenderer.invoke('project:movePreview', projectId, to),
+    run: (projectId: string, to: string, choices: Record<string, string>): Promise<{ ok: boolean; value?: Project; error?: string }> => ipcRenderer.invoke('project:move', projectId, to, choices)
   },
   convertProject: (id: string): Promise<{ ok: boolean; value?: Project; error?: string }> => ipcRenderer.invoke('project:convert', id),
   usage: (): Promise<Record<string, number>> => ipcRenderer.invoke('usage:get'),

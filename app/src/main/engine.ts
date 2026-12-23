@@ -49,7 +49,6 @@ export class ClaudeEngine implements Engine {
   async run(a: RunArgs): Promise<void> {
     const { query } = await import('@anthropic-ai/claude-agent-sdk')
     const abortController = new AbortController()
-    a.signal.addEventListener('abort', () => abortController.abort(), { once: true })
     const q = query({
       prompt: a.prompt,
       options: {
@@ -78,6 +77,10 @@ export class ClaudeEngine implements Engine {
         }
       }
     })
+    // Stop: end the engine process now, not after its current step.
+    const end = (): void => { abortController.abort(); q.close() }
+    if (a.signal.aborted) end()
+    else a.signal.addEventListener('abort', end, { once: true })
     let streamed = false
     let usage: Promise<void> | null = null
     for await (const m of q) {
