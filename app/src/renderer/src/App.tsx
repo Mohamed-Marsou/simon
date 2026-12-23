@@ -27,6 +27,7 @@ import { playSound, speak } from './lib/sound'
 import type { Settings } from '@shared/schema'
 import { TextDialog } from './components/TextDialog'
 import { AddStepModal } from './components/AddStepModal'
+import { MoveProjectModal } from './components/MoveProjectModal'
 import s from './App.module.scss'
 
 type View = { kind: 'board' } | { kind: 'page'; page: string } | { kind: 'session'; id: string; agentId: string } | { kind: 'agent'; agentId: string }
@@ -39,6 +40,7 @@ export function App({ user, onLock }: { user: string; onLock: () => void }): JSX
   const [glow, setGlow] = useState(false)
   const [draft, setDraft] = useState('')
   const [newProject, setNewProject] = useState(false)
+  const [moving, setMoving] = useState(false)
   const { workspace, projects, active: project, createProject, refresh, ready, setActiveId } = useAppData()
   const [tab, setTab] = useState<Tab>('Board')
   const dictation = useDictation((t) => setDraft((d) => appendText(d, t)))
@@ -151,6 +153,7 @@ export function App({ user, onLock }: { user: string; onLock: () => void }): JSX
               {project?.hasPlan && <span>{board.progress.pct}% · {board.progress.done} of {board.progress.total - board.progress.skipped} steps · stage {board.progress.stage} of {board.progress.stages}</span>}
               <div className={s.btns}>
                 {project && project.type === 'lead' && <button className={s.ghost} style={{ width: 'auto', borderRadius: 999, padding: '0 14px' }} title="Make a delivery project from this lead" onClick={async () => { const r = await window.simon.convertProject(project.id); if (r.ok && r.value) { await refresh(); setActiveId(r.value.id); setDraft('Plan the delivery of this signed project from its brief.'); setNotice('Delivery project created from the lead.') } }}>Start delivery project</button>}
+                {project && <button className={s.ghost} style={{ width: 'auto', borderRadius: 999, padding: '0 14px' }} title="Move this project to another workspace" onClick={() => setMoving(true)}>Move</button>}
                 <button className={`${s.ghost} ${hideDone ? s.on : ''}`} title={hideDone ? 'Show finished steps' : 'Hide finished steps'} aria-label="Filter" aria-pressed={hideDone} onClick={() => setHideDone(!hideDone)}><Icon name="filter" size={17} /></button>
                 <button className={s.add} title="Add step" aria-label="Add step" disabled={!project} onClick={() => setAddingStep(true)}><Icon name="plus" size={20} stroke={2.8} /></button>
               </div></div>
@@ -173,6 +176,7 @@ export function App({ user, onLock }: { user: string; onLock: () => void }): JSX
       {notice && <div className={s.notice} role="status">{notice}</div>}
       {ask && <TextDialog title={ask.action === 'skip' ? `Skip ${ask.stepId}` : `Revise ${ask.stepId}`} hint={ask.action === 'skip' ? 'A skip needs a reason. It is kept in the history.' : 'What should change? The agent sees this note.'} placeholder={ask.action === 'skip' ? 'Reason' : 'Note'} confirm={ask.action === 'skip' ? 'Skip step' : 'Save note'}
         onClose={() => setAsk(null)} onSubmit={(t) => { void runStep(ask.stepId, ask.action, t); setAsk(null) }} />}
+      {moving && project && <MoveProjectModal project={project} onClose={() => setMoving(false)} onMoved={async (to) => { setMoving(false); await refresh(); setNotice(`${project.name} moved to ${to}.`) }} />}
       {addingStep && project && <AddStepModal agents={workspace.agents.filter((a) => a.id !== 'master')} onClose={() => setAddingStep(false)}
         onAdd={async (agentId, title, required) => { const r = await window.simon.steps.add(project.id, agentId, title, required); if (!r.ok) setNotice(stepError(r.error)); await refresh(); setAddingStep(false) }} />}
       {adding && <AddAgentModal leads={workspace.agents.filter((a) => a.kind === 'lead')} onClose={() => setAdding(false)} onAdd={async (n, icon, role, opts) => { await window.simon.agents.add(n, icon, role, opts); await refresh(); setAdding(false) }} />}

@@ -5,6 +5,7 @@ import { approvalTitle, describeTool, type Engine } from './engine'
 import { buildSystemPrompt, toolsFor, splitHandoff, HANDOFF_PROMPT, KICKOFF, missionPrompt, type PromptInput } from './prompts'
 import { extractPlan, extractActions } from './plan'
 import { decide } from './policy'
+import { moveProject } from './move'
 import { orderAgents } from '../shared/order'
 import { isStatusQuestion, statusAnswer } from './status'
 
@@ -34,6 +35,12 @@ export class ChatService {
 
   isRunning(sessionId: string): boolean { return this.running.has(sessionId) }
   busy(): number { return this.running.size }
+
+  // A project cannot move while an agent is writing into its folder.
+  move(projectId: string, toId: string, choices: Record<string, string>): Project {
+    if ([...this.running.keys()].some((id) => this.store.getSession(id)?.projectId === projectId)) throw new Error('PROJECT_BUSY')
+    return moveProject(this.store, projectId, toId, choices)
+  }
 
   stopAll(): void { for (const id of [...this.running.keys()]) this.stop(id) }
 
@@ -298,7 +305,7 @@ export class ChatService {
     const cwd = project ? this.store.projectDir(project.id) : this.store.root
     mkdirSync(cwd, { recursive: true })
     try {
-      await this.engine.run({
+      const run = this.engine.run({
         prompt: clean,
         systemPrompt: buildSystemPrompt(this.promptFor(agent, project, session.handoffNote)),
         model: fw.models[agent.id],
@@ -306,12 +313,14 @@ export class ChatService {
         resume: session.sdkSessionId,
         tools: toolsFor(agent, fw.tools[agent.id]),
         signal: ctl.signal,
-        guard: (req) => decide(req.tool, req.input, cwd, this.store.root, this.store.framework().freeResearch),
+        guard: (req) => (ctl.signal.aborted ? 'deny' : decide(req.tool, req.input, cwd, this.store.root, this.store.framework().freeResearch)),
         askPermission: async (req) => {
+          if (ctl.signal.aborted) return false
           const verdict = decide(req.tool, req.input, cwd, this.store.root, this.store.framework().freeResearch)
           return verdict === 'ask' ? this.ask(sessionId, agent.name, req.tool, req.input) : verdict === 'allow'
         },
         onEvent: (e) => {
+          if (ctl.signal.aborted) return // stopped: whatever still arrives is ignored
           if (e.type === 'text') { answer += e.text; this.emit({ type: 'delta', sessionId, text: e.text }) }
           else if (e.type === 'tool') {
             // Short remarks before a tool ("Let me check…") belong with the steps, not in the answer.
@@ -322,6 +331,9 @@ export class ChatService {
           else if (e.type === 'limits') { this.store.saveLimit(e.kind, { utilization: e.utilization, resetsAt: e.resetsAt }); this.emit({ type: 'limits' }) }
         }
       })
+      // Stop must end the reply at once, without waiting for the engine to wind down.
+      const stopped = new Promise<never>((_, reject) => ctl.signal.addEventListener('abort', () => reject(new Error('ABORTED')), { once: true }))
+      await Promise.race([run, stopped])
       this.finish(sessionId, answer, usage, sdkId)
       this.emit({ type: 'done', sessionId })
     } catch (err) {

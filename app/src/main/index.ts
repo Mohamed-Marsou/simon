@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { FrameworkPackSchema } from '../shared/frameworkSchema'
 import { TEMPLATES, templateById } from '../shared/templates'
 import { ChatService } from './chat'
+import { movePreview } from './move'
 import { ClaudeEngine, MockEngine } from './engine'
 import { Accounts } from './accounts'
 import { SqliteKv, type Kv } from './kv'
@@ -192,6 +193,8 @@ secure('framework:import', async (_e, name: string) => {
 secure('templates:list', () => TEMPLATES.map((t) => ({ id: t.id, name: t.name, description: t.description, agents: t.agents.filter((a) => a.kind !== 'master').length })))
 secure('dashboard:make', () => store.writeDashboard())
 secure('dashboard:open', (_e, path: string) => { void shell.openPath(String(path)) })
+secure('project:movePreview', (_e, id: string, to: string) => guard(() => movePreview(store, String(id), String(to))))
+secure('project:move', (_e, id: string, to: string, choices: Record<string, string>) => guard(() => chat.move(String(id), String(to), choices ?? {})))
 secure('project:convert', (_e, id: string) => guard(() => store.startDelivery(String(id))))
 secure('agent:folder', (_e, id: string) => { void shell.openPath(join(store.framework().dir, 'playbooks', String(id))) })
 secure('inbox:list', () => chat.inbox())
