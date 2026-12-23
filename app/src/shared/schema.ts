@@ -93,7 +93,9 @@ export const MessageSchema = z.object({
   plan: PlanProposalSchema.optional(),
   planState: z.enum(['pending', 'approved', 'rejected']).optional(),
   actions: ActionsSchema.optional(),
-  actionsState: z.enum(['pending', 'done', 'dismissed']).optional()
+  actionsState: z.enum(['pending', 'done', 'dismissed']).optional(),
+  files: z.array(z.string()).optional(), // files this reply created or changed
+  filesState: z.enum(['done', 'undone']).optional()
 })
 export type Message = z.infer<typeof MessageSchema>
 
