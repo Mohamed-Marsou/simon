@@ -84,6 +84,9 @@ const api = {
     make: (): Promise<{ html: string; path: string }> => ipcRenderer.invoke('dashboard:make'),
     open: (path: string): Promise<void> => ipcRenderer.invoke('dashboard:open', path)
   },
+  files: {
+    undo: (sessionId: string, messageId: string, direction: 'undo' | 'redo'): Promise<{ ok: boolean; value?: { done: string[]; skipped: string[] }; error?: string }> => ipcRenderer.invoke('files:undo', sessionId, messageId, direction)
+  },
   move: {
     preview: (projectId: string, to: string): Promise<{ ok: boolean; value?: MovePreview; error?: string }> => ipcRenderer.invoke('project:movePreview', projectId, to),
     run: (projectId: string, to: string, choices: Record<string, string>): Promise<{ ok: boolean; value?: Project; error?: string }> => ipcRenderer.invoke('project:move', projectId, to, choices)

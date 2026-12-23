@@ -6,6 +6,7 @@ import { buildSystemPrompt, toolsFor, splitHandoff, HANDOFF_PROMPT, KICKOFF, mis
 import { extractPlan, extractActions } from './plan'
 import { decide } from './policy'
 import { moveProject } from './move'
+import { Recorder, revert, type Change } from './undo'
 import { orderAgents } from '../shared/order'
 import { isStatusQuestion, statusAnswer } from './status'
 
@@ -24,6 +25,13 @@ export type ChatEvent =
   | { type: 'handover'; sessionId: string | null; agentId: string | null; projectId: string; text: string }
 
 const CONTEXT_WINDOW = 200_000
+// Typed or said on its own, these are done by the app itself, without asking an agent.
+const UNDO = /^(please )?(undo|revert)( (that|this|it|the last (change|one|file|files)))?( please)?[.!]?$/i
+const REDO = /^(please )?redo( (that|this|it|the last (change|one)))?( please)?[.!]?$/i
+const UNDO_BLOCK = /```simon-undo[\s\S]*?```/
+
+const outcome = (verb: string, r: { done: string[]; skipped: string[] }): string =>
+  [r.done.length ? `${verb}: ${r.done.join(', ')}` : '', r.skipped.length ? `Left alone because it changed since: ${r.skipped.join(', ')}` : ''].filter(Boolean).join('\n\n')
 
 export interface PendingApproval { id: string; sessionId: string; agentName: string; tool: string; title: string; detail: string }
 
@@ -40,6 +48,34 @@ export class ChatService {
   move(projectId: string, toId: string, choices: Record<string, string>): Project {
     if ([...this.running.keys()].some((id) => this.store.getSession(id)?.projectId === projectId)) throw new Error('PROJECT_BUSY')
     return moveProject(this.store, projectId, toId, choices)
+  }
+
+  private cwdFor(projectId: string | null): string {
+    return projectId && this.store.getProject(projectId) ? this.store.projectDir(projectId) : this.store.root
+  }
+
+  // The newest reply that changed files: in this chat, else in another chat about the same project.
+  private lastChange(sessionId: string, state: 'done' | 'undone'): { sessionId: string; message: Message } | null {
+    const here = this.store.getSession(sessionId)!
+    const find = (ids: string[]): { sessionId: string; message: Message } | null => ids
+      .flatMap((id) => this.store.getSession(id)!.messages.filter((m) => m.filesState === state).map((message) => ({ sessionId: id, message })))
+      .sort((a, b) => a.message.ts.localeCompare(b.message.ts)).at(-1) ?? null
+    return find([sessionId]) ?? find(this.store.listSessions({ projectId: here.projectId }).map((s) => s.id))
+  }
+
+  // Takes back (or puts back) what one reply did to files. `keep` are files that must not be touched.
+  undo(sessionId: string, messageId: string, direction: 'undo' | 'redo', keep: string[] = []): { done: string[]; skipped: string[] } {
+    const s = this.store.getSession(sessionId)
+    const m = s?.messages.find((x) => x.id === messageId)
+    if (!s || !m || m.filesState !== (direction === 'undo' ? 'done' : 'undone')) throw new Error('NOTHING_TO_UNDO')
+    const changes = ((this.store.kv.get(`undo:${messageId}`) as Change[] | undefined) ?? []).filter((c) => !keep.includes(c.path))
+    const result = revert(this.cwdFor(s.projectId), changes, direction)
+    if (result.done.length) {
+      m.filesState = direction === 'undo' ? 'undone' : 'done'
+      this.store.saveSession(s)
+      if (s.projectId && this.store.getProject(s.projectId)) this.store.writeIndex(this.store.getProject(s.projectId)!)
+    }
+    return result
   }
 
   stopAll(): void { for (const id of [...this.running.keys()]) this.stop(id) }
@@ -281,13 +317,22 @@ export class ChatService {
     const project = session.projectId ? this.store.getProject(session.projectId) : null
 
     const fw = this.store.framework()
-    if (!isStatusQuestion(clean) && this.running.size >= fw.maxParallel) throw new Error('TOO_MANY_RUNNING')
+    const direction = UNDO.test(clean) ? 'undo' : REDO.test(clean) ? 'redo' : null
+    if (!direction && !isStatusQuestion(clean) && this.running.size >= fw.maxParallel) throw new Error('TOO_MANY_RUNNING')
 
     this.store.addMessage(sessionId, { role: 'user', text: clean })
     if (session.messages.length === 0 && session.title === 'New session') {
       const s = this.store.getSession(sessionId)!
       s.title = clean.length > 44 ? `${clean.slice(0, 44)}…` : clean
       this.store.saveSession(s)
+    }
+
+    if (direction) {
+      const last = this.lastChange(sessionId, direction === 'undo' ? 'done' : 'undone')
+      const text = last ? outcome(direction === 'undo' ? 'Undone' : 'Redone', this.undo(last.sessionId, last.message.id, direction)) : `Nothing to ${direction} here.`
+      this.store.addMessage(sessionId, { role: 'assistant', text, chip: 'Done by the app' })
+      this.emit({ type: 'done', sessionId })
+      return
     }
 
     if (isStatusQuestion(clean)) {
@@ -304,16 +349,23 @@ export class ChatService {
     let sdkId: string | undefined
     const cwd = project ? this.store.projectDir(project.id) : this.store.root
     mkdirSync(cwd, { recursive: true })
+    const recorder = new Recorder(cwd)
+    const earlier = session.messages.filter((m) => m.filesState === 'done').at(-1)
+    const undoNote = earlier?.files ? `\n\nUNDO\nYour earlier reply created or changed: ${earlier.files.join(', ')}. If the owner says that was a mistake and wants it taken back, do not edit or delete anything yourself: put this empty block in your answer and the app restores it.\n\`\`\`simon-undo\n\`\`\`` : ''
     try {
       const run = this.engine.run({
         prompt: clean,
-        systemPrompt: buildSystemPrompt(this.promptFor(agent, project, session.handoffNote)),
+        systemPrompt: buildSystemPrompt(this.promptFor(agent, project, session.handoffNote)) + undoNote,
         model: fw.models[agent.id],
         cwd,
         resume: session.sdkSessionId,
         tools: toolsFor(agent, fw.tools[agent.id]),
         signal: ctl.signal,
-        guard: (req) => (ctl.signal.aborted ? 'deny' : decide(req.tool, req.input, cwd, this.store.root, this.store.framework().freeResearch)),
+        guard: (req) => {
+          const verdict = ctl.signal.aborted ? 'deny' : decide(req.tool, req.input, cwd, this.store.root, this.store.framework().freeResearch)
+          if (verdict !== 'deny') recorder.before(req.tool, req.input)
+          return verdict
+        },
         askPermission: async (req) => {
           if (ctl.signal.aborted) return false
           const verdict = decide(req.tool, req.input, cwd, this.store.root, this.store.framework().freeResearch)
@@ -334,11 +386,11 @@ export class ChatService {
       // Stop must end the reply at once, without waiting for the engine to wind down.
       const stopped = new Promise<never>((_, reject) => ctl.signal.addEventListener('abort', () => reject(new Error('ABORTED')), { once: true }))
       await Promise.race([run, stopped])
-      this.finish(sessionId, answer, usage, sdkId)
+      this.finish(sessionId, answer, usage, sdkId, recorder.changes(), earlier?.id)
       this.emit({ type: 'done', sessionId })
     } catch (err) {
       const aborted = ctl.signal.aborted
-      this.finish(sessionId, answer + (aborted ? ' [stopped]' : ''), usage, sdkId)
+      this.finish(sessionId, answer + (aborted ? ' [stopped]' : ''), usage, sdkId, recorder.changes())
       if (aborted) this.emit({ type: 'done', sessionId })
       else this.emit({ type: 'error', sessionId, error: (err as Error).message })
     } finally {
@@ -346,7 +398,13 @@ export class ChatService {
     }
   }
 
-  private finish(sessionId: string, answer: string, usage: { output: number; context: number } | null, sdkId?: string): void {
+  private finish(sessionId: string, answer: string, usage: { output: number; context: number } | null, sdkId?: string, changes: Change[] = [], undoable?: string): void {
+    // The agent asked for its earlier files back. Files it has just written again stay.
+    let undone = ''
+    if (UNDO_BLOCK.test(answer)) {
+      answer = answer.replace(UNDO_BLOCK, '')
+      if (undoable) { try { undone = outcome('Undone', this.undo(sessionId, undoable, 'undo', changes.map((c) => c.path))) } catch { /* already undone */ } }
+    }
     const s = this.store.getSession(sessionId)!
     const msg: Omit<Message, 'id' | 'ts'> = { role: 'assistant', text: answer.trim() }
     const ws = this.store.workspace()
@@ -366,7 +424,13 @@ export class ChatService {
       const hasProject = Boolean(plan) || Boolean(s.projectId && this.store.getProject(s.projectId)?.hasPlan)
       if (acted.actions && (hasProject || (acted.actions.dashboard && !acted.actions.open && !acted.actions.background.length))) { msg.actions = acted.actions; msg.actionsState = 'pending' }
     }
-    if (msg.text || msg.plan || msg.actions) { s.messages.push({ id: newId(), ts: new Date().toISOString(), ...msg }) }
+    if (undone) msg.text = `${msg.text}\n\n${undone}`.trim()
+    const id = newId()
+    if (changes.length) {
+      this.store.kv.set(`undo:${id}`, changes)
+      msg.files = changes.map((c) => c.path); msg.filesState = 'done'
+    }
+    if (msg.text || msg.plan || msg.actions || msg.files) { s.messages.push({ id, ts: new Date().toISOString(), ...msg }) }
     if (usage) {
       s.tokens.input += usage.context
       s.tokens.output += usage.output

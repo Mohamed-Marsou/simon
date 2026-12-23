@@ -193,6 +193,7 @@ secure('framework:import', async (_e, name: string) => {
 secure('templates:list', () => TEMPLATES.map((t) => ({ id: t.id, name: t.name, description: t.description, agents: t.agents.filter((a) => a.kind !== 'master').length })))
 secure('dashboard:make', () => store.writeDashboard())
 secure('dashboard:open', (_e, path: string) => { void shell.openPath(String(path)) })
+secure('files:undo', (_e, sessionId: string, messageId: string, direction: 'undo' | 'redo') => guard(() => chat.undo(String(sessionId), String(messageId), direction === 'redo' ? 'redo' : 'undo')))
 secure('project:movePreview', (_e, id: string, to: string) => guard(() => movePreview(store, String(id), String(to))))
 secure('project:move', (_e, id: string, to: string, choices: Record<string, string>) => guard(() => chat.move(String(id), String(to), choices ?? {})))
 secure('project:convert', (_e, id: string) => guard(() => store.startDelivery(String(id))))

@@ -1,4 +1,6 @@
 // The SDK is ESM-only, so it is loaded on first use with a dynamic import.
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 export type EngineEvent =
   | { type: 'text'; text: string } // streamed piece of the answer
@@ -138,6 +140,11 @@ export class MockEngine implements Engine {
       const ok = await a.askPermission({ tool: 'WebSearch', input: { query: 'dental clinic online booking adoption' } })
       if (!ok) { await emit('Understood, I will not search the web.'); a.onEvent({ type: 'usage', input: 1200, output: 20, context: 1200 }); return }
       a.onEvent({ type: 'tool', summary: describeTool('WebSearch', { query: 'dental clinic online booking adoption' }) })
+    }
+    if (p.includes('write a readme')) {
+      const file = join(a.cwd, 'x', 'README.md')
+      a.guard?.({ tool: 'Write', input: { file_path: file } })
+      mkdirSync(join(a.cwd, 'x'), { recursive: true }); writeFileSync(file, '# X\n')
     }
     if (p.includes('slow')) await wait(4000)
     const ids = ((/Use only these agent ids: ([^\n]*?)\. Give steps/.exec(a.systemPrompt)?.[1] ?? 'scout (Scout), skeptic (Skeptic), brand (Brand)').split(/, (?=[a-z0-9-]+ \()/)).filter((x) => !x.includes('[lead]')).map((x) => x.split(' ')[0])

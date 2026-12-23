@@ -4,6 +4,7 @@ import { useAppData } from '../data/AppData'
 import { Icon } from './icons/Icon'
 import { PlanCard } from './PlanCard'
 import { ActionList } from './ActionList'
+import { FileChanges } from './FileChanges'
 import { Markdown } from './Markdown'
 import { Steps, UserText } from './ChatParts'
 import { groupMessages } from '../lib/group'
@@ -40,6 +41,7 @@ export function SessionView({ sessionId, onBack, version, streaming, onFresh }: 
       {m.role === 'assistant' && avatar}
       <div className={s.bubble}>{m.chip && <span className={s.chip}>{m.chip}</span>}{m.text && (m.role === 'assistant' ? <Markdown text={m.text} /> : <UserText text={m.text} />)}</div>
     </div>
+    {m.files && <FileChanges sessionId={session.id} message={m} onChanged={() => setReload((n) => n + 1)} />}
     {m.plan && <PlanCard sessionId={session.id} message={m} onChanged={() => setReload((n) => n + 1)} onOpenBoard={onBack} />}
     {m.actions && !m.plan && <div className={card.card} aria-label="Proposed actions"><ActionList actions={m.actions} />
       {m.actionsState === 'pending' ? <div className={card.actions}><button className={card.primary} onClick={() => void act(() => window.simon.actions.run(session.id, m.id))}>Start</button><button onClick={() => void act(() => window.simon.actions.dismiss(session.id, m.id))}>Not now</button></div>
