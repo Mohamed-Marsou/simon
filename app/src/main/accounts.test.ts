@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Accounts } from './accounts'
-import { openValue, sealValue, randomKey } from './crypto'
-import { FileKv } from './kv'
+import { keyFromSecret, openValue, sealValue, randomKey } from './crypto'
 
 const fresh = (): Accounts => new Accounts(mkdtempSync(join(tmpdir(), 'simon-acc-')))
 
@@ -63,16 +63,24 @@ describe('accounts', () => {
   })
   it('never writes the password or the key in clear', () => {
     const root = mkdtempSync(join(tmpdir(), 'simon-acc-')), a = new Accounts(root), r = a.register('Mo', 'unique-password-123')
-    const file = readFileSync(join(root, 'accounts.json'), 'utf8')
+    a.close()
+    const file = readFileSync(join(root, 'app.db')).toString('latin1')
     expect(file).not.toContain('unique-password-123'); expect(file).not.toContain(r.key.toString('base64'))
   })
 })
 
-describe('file state store', () => {
-  it('lists keys by prefix', () => {
-    const kv = new FileKv(mkdtempSync(join(tmpdir(), 'simon-kv-')))
-    kv.set('ws:a:project:1', { x: 1 }); kv.set('ws:a:session:2', { y: 2 }); kv.set('settings', {})
-    expect(kv.keys('ws:a:project:')).toEqual(['ws:a:project:1'])
-    expect(kv.get('ws:a:session:2')).toEqual({ y: 2 }); kv.delete('settings'); expect(kv.get('settings')).toBeUndefined()
+describe('accounts from before the database', () => {
+  it('are copied in once, and the old password and recovery key still work', () => {
+    const root = mkdtempSync(join(tmpdir(), 'simon-acc-')), key = randomKey(), salt = randomBytes(16), recoverySalt = randomBytes(16)
+    const wrap = (secret: string, s: Buffer): string => sealValue(keyFromSecret(secret, s), key.toString('base64')).toString('base64')
+    writeFileSync(join(root, 'accounts.json'), JSON.stringify([{ id: 'abc12345', name: 'Mo', salt: salt.toString('base64'), byPassword: wrap('old password', salt), recoverySalt: recoverySalt.toString('base64'), byRecovery: wrap('AAAAABBBBBCCCCCDDDDD', recoverySalt) }]))
+    const a = new Accounts(root)
+    expect(a.list()).toEqual([{ id: 'abc12345', name: 'Mo' }])
+    expect(a.unlock('abc12345', 'old password').equals(key)).toBe(true)
+    expect(existsSync(join(root, 'accounts.json'))).toBe(false)
+    expect(existsSync(join(root, 'accounts.before-database.json'))).toBe(true)
+    a.close()
+    const again = new Accounts(root)
+    expect(again.recover('abc12345', 'aaaaa-bbbbb-ccccc-ddddd', 'new password!').equals(key)).toBe(true)
   })
 })

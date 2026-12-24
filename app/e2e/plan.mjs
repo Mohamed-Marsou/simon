@@ -1,7 +1,7 @@
-// Sprint 6: master brain interview -> plan card -> approve -> board filled; reject path; plan.md on disk; persistence.
+// Sprint 6: master brain interview -> plan card -> approve -> board filled; reject path; plan.md in the records; persistence.
 import { _electron as electron } from 'playwright-core'
-import { unlock, filesRoot } from './helpers.mjs'
-import { mkdtempSync, readFileSync, existsSync } from 'node:fs'
+import { unlock, readDoc } from './helpers.mjs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -22,13 +22,13 @@ await sendWhenIdle('Reception books by phone. It must feel modern.')
 await page.waitForSelector('[aria-label="Plan proposal"]', { timeout: 15000 })
 await check(await page.locator('[aria-label="Plan proposal"] >> text=Clinic website').first().isVisible(), 'plan card shows the proposed project and checklists')
 await check(!(await page.locator('main').innerText()).includes('simon-plan'), 'raw plan block is hidden from the chat')
-await check(!existsSync(join(filesRoot(data), 'workspaces/altio/projects/clinic-website')), 'nothing is created before approval')
+await check((await page.evaluate(() => window.simon.data.load())).projects.length === 0, 'nothing is created before approval')
 
 await page.getByRole('button', { name: 'Approve plan' }).click()
 await page.waitForSelector('text=Mock reply to: Start your first open step')
 await check(true, 'approving moves you to the first agent, which starts')
-await check(existsSync(join(filesRoot(data), 'workspaces/altio/projects/clinic-website/plan.md')), 'plan.md written to the project folder')
-await check(readFileSync(join(filesRoot(data), 'workspaces/altio/projects/clinic-website/plan.md'), 'utf8').includes('SC-01 Competitor list'), 'plan.md lists numbered steps')
+await check((await readDoc(page, 'plan.md')) !== null, 'plan.md written to the project records')
+await check((await readDoc(page, 'plan.md')).includes('SC-01 Competitor list'), 'plan.md lists numbered steps')
 await page.getByRole('button', { name: 'Home' }).click()
 await page.waitForSelector('h1:has-text("Clinic website")')
 await page.waitForSelector('text=0% · 0 of 5 steps · stage 1 of 3')

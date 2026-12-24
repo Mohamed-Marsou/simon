@@ -1,6 +1,8 @@
 // The SDK is ESM-only, so it is loaded on first use with a dynamic import.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { z } from 'zod'
+import { DOC_TOOLS, type DocTools } from './docs'
 
 export type EngineEvent =
   | { type: 'text'; text: string } // streamed piece of the answer
@@ -18,6 +20,7 @@ export interface RunArgs {
   resume?: string
   model?: string
   tools: string[]
+  docs?: DocTools // the database documents this agent may work with
   signal: AbortSignal
   onEvent: (e: EngineEvent) => void
   askPermission: (req: PermissionRequest) => Promise<boolean>
@@ -32,6 +35,10 @@ export const isReadOnlyTool = (name: string): boolean => READ_ONLY.has(name)
 export function describeTool(tool: string, input: Record<string, unknown>): string {
   const pick = (k: string): string => (typeof input[k] === 'string' ? (input[k] as string) : '')
   switch (tool) {
+    case DOC_TOOLS.list: return 'Listed documents'
+    case DOC_TOOLS.read: return `Read ${pick('path')}`
+    case DOC_TOOLS.write: return `Wrote ${pick('path')}`
+    case DOC_TOOLS.search: return `Searched documents: ${pick('query')}`
     case 'WebSearch': return `Searched the web: ${pick('query')}`
     case 'WebFetch': return `Read a page: ${pick('url')}`
     case 'Read': return `Read ${pick('file_path')}`
@@ -49,8 +56,23 @@ export class ClaudeEngine implements Engine {
   constructor(private readonly executable?: string) {}
 
   async run(a: RunArgs): Promise<void> {
-    const { query } = await import('@anthropic-ai/claude-agent-sdk')
+    const { query, createSdkMcpServer, tool } = await import('@anthropic-ai/claude-agent-sdk')
     const abortController = new AbortController()
+    const reply = (fn: () => string) => {
+      try { return Promise.resolve({ content: [{ type: 'text' as const, text: fn() }] }) } catch (err) { return Promise.resolve({ content: [{ type: 'text' as const, text: (err as Error).message }], isError: true }) }
+    }
+    const d = a.docs
+    const project = z.string().optional().describe('Another project id. Leave out for the current project.')
+    const server = d && createSdkMcpServer({
+      name: 'simon',
+      tools: [
+        tool('list_documents', 'List the documents of a project.', { project }, (i) => reply(() => d.list(i.project))),
+        tool('read_document', 'Read one document, for example brief.md, scout/summary.md, or a playbooks/ or knowledge/ path.', { path: z.string(), project }, (i) => reply(() => d.read(i.path, i.project))),
+        // Only agents that may save files get the write tool.
+        ...(a.tools.includes('Write') ? [tool('write_document', 'Create or replace a markdown document of the current project.', { path: z.string(), text: z.string() }, (i) => reply(() => d.write(i.path, i.text)))] : []),
+        tool('search_documents', 'Find words in the documents of every project.', { query: z.string() }, (i) => reply(() => d.search(i.query)))
+      ]
+    })
     const q = query({
       prompt: a.prompt,
       options: {
@@ -61,6 +83,7 @@ export class ClaudeEngine implements Engine {
         ...(a.model ? { model: a.model } : {}),
         strictMcpConfig: true, // no connectors loaded into agents: they cost tokens in every message
         tools: a.tools,
+        ...(server ? { mcpServers: { simon: server } } : {}),
         settingSources: [], // do not load the owner's personal Claude Code settings into agents
         includePartialMessages: true,
         abortController,
@@ -69,7 +92,7 @@ export class ClaudeEngine implements Engine {
           PreToolUse: [{ hooks: [async (h) => {
             const x = h as { tool_name?: string; tool_input?: unknown }
             const verdict = a.guard?.({ tool: x.tool_name ?? '', input: (x.tool_input ?? {}) as Record<string, unknown> })
-            return verdict === 'deny' ? { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, permissionDecision: 'deny' as const, permissionDecisionReason: 'Outside what this agent may touch.' } } : {}
+            return verdict === 'deny' ? { hookSpecificOutput: { hookEventName: 'PreToolUse' as const, permissionDecision: 'deny' as const, permissionDecisionReason: 'Outside what this agent may touch. Project documents (brief, summary, report and the like) are saved with write_document, not as files.' } } : {}
           }] }]
         },
         canUseTool: async (tool, input) => {
@@ -136,6 +159,16 @@ export class MockEngine implements Engine {
     a.onEvent({ type: 'limits', kind: 'five_hour', utilization: 4, resetsAt: Math.floor(Date.now() / 1000) + 4 * 3600 })
     a.onEvent({ type: 'limits', kind: 'seven_day', utilization: 11, resetsAt: Math.floor(Date.now() / 1000) + 5 * 86400 })
     const p = a.prompt.toLowerCase()
+    // "save a document" and "find documents <words>" exercise the document tools the way a real agent would.
+    const use = async (tool: string, input: Record<string, unknown>, fn: () => string): Promise<string> => {
+      const req = { tool, input }
+      if (a.guard?.(req) === 'deny' || !(await a.askPermission(req))) return 'Not allowed.'
+      a.onEvent({ type: 'tool', summary: describeTool(tool, input) })
+      try { return fn() } catch (err) { return (err as Error).message }
+    }
+    if (a.docs && p.includes('save a document')) await use(DOC_TOOLS.write, { path: 'research.md' }, () => a.docs!.write('research.md', '# Research\nClinics book by phone.\n'))
+    const find = /find documents (.+)/i.exec(a.prompt)
+    if (a.docs && find) { await emit(await use(DOC_TOOLS.search, { query: find[1] }, () => a.docs!.search(find[1]))); a.onEvent({ type: 'usage', input: 900, output: 30, context: 900 }); return }
     if (p.includes('search')) {
       const ok = await a.askPermission({ tool: 'WebSearch', input: { query: 'dental clinic online booking adoption' } })
       if (!ok) { await emit('Understood, I will not search the web.'); a.onEvent({ type: 'usage', input: 1200, output: 20, context: 1200 }); return }
@@ -172,6 +205,7 @@ export function approvalTitle(tool: string): string {
     case 'WebFetch': return 'wants to read a web page'
     case 'Write': return 'wants to write a file'
     case 'Edit': return 'wants to edit a file'
+    case DOC_TOOLS.write: return 'wants to save a document'
     case 'Bash': return 'wants to run a command'
     default: return `wants to use ${tool}`
   }

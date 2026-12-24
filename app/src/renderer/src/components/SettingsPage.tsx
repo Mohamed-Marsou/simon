@@ -59,10 +59,9 @@ export function SettingsPage({ settings, onSettings, onFramework }: { settings: 
         <label>Offer a fresh session at memory %<input type="number" min={30} max={95} aria-label="Memory limit" defaultValue={workspace.memoryLimit} key={`m${workspace.id}${workspace.memoryLimit}`} onBlur={(e) => void update({ memoryLimit: Number(e.target.value) })} /></label>
       </section>
       <section className={s.set}><h3>Framework for {workspace.name}</h3>
-        <p className={s.dim}>Agent instructions, rules, goals, project types and reading lists are plain files you can edit.</p>
-        <button type="button" onClick={() => void window.simon.data.openFramework()}>Open framework folder</button>
+        <p className={s.dim}>Agent instructions, rules, goals, project types and reading lists are kept in your database. Edit them on the Framework screen.</p>
       </section>
-      <p className={s.dim}>Data is plain files on this computer. Voice dictation is English and runs offline.</p>
+      <p className={s.dim}>Your data is in one encrypted database on this computer. Attachments and files you ask for are ordinary files. Voice dictation is English and runs offline.</p>
     </div>
   )
 }

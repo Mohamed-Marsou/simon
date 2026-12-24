@@ -12,7 +12,8 @@ const ERRORS: Record<string, string> = {
   NAME_REQUIRED: 'Enter a name.',
   NAME_TAKEN: 'An account with that name exists.',
   TOO_MANY_TRIES: 'Too many wrong tries. Wait a little and try again.',
-  NO_ACCOUNT: 'That account was not found.'
+  NO_ACCOUNT: 'That account was not found.',
+  MIGRATION_FAILED: 'Your data could not be moved to the new database. Nothing was changed; a backup is in the account folder.'
 }
 const say = (code?: string): string => ERRORS[code ?? ''] ?? 'Something went wrong. Try again.'
 

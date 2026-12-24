@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import type { AgentDef, Session, Message, Project, StepActionName } from '../shared/schema'
 import { newId, type DataStore } from './store'
 import { approvalTitle, describeTool, type Engine } from './engine'
@@ -6,7 +6,8 @@ import { buildSystemPrompt, toolsFor, splitHandoff, HANDOFF_PROMPT, KICKOFF, mis
 import { extractPlan, extractActions } from './plan'
 import { decide } from './policy'
 import { moveProject } from './move'
-import { Recorder, revert, type Change } from './undo'
+import { Recorder, revert, revertDocs, type Change } from './undo'
+import { docTools } from './docs'
 import { orderAgents } from '../shared/order'
 import { isStatusQuestion, statusAnswer } from './status'
 
@@ -68,8 +69,13 @@ export class ChatService {
     const s = this.store.getSession(sessionId)
     const m = s?.messages.find((x) => x.id === messageId)
     if (!s || !m || m.filesState !== (direction === 'undo' ? 'done' : 'undone')) throw new Error('NOTHING_TO_UNDO')
-    const changes = ((this.store.kv.get(`undo:${messageId}`) as Change[] | undefined) ?? []).filter((c) => !keep.includes(c.path))
-    const result = revert(this.cwdFor(s.projectId), changes, direction)
+    const changes = this.store.getUndo(messageId).filter((c) => !keep.includes(c.path))
+    const result = revert(this.cwdFor(s.projectId), changes.filter((c) => !c.doc), direction)
+    const pid = s.projectId
+    if (pid && this.store.getProject(pid)) {
+      const docs = revertDocs({ get: (p) => this.store.getDoc(pid, p), put: (p, t) => this.store.putDoc(pid, p, t), remove: (p) => this.store.deleteDoc(pid, p) }, changes.filter((c) => c.doc), direction)
+      result.done.push(...docs.done); result.skipped.push(...docs.skipped)
+    }
     if (result.done.length) {
       m.filesState = direction === 'undo' ? 'undone' : 'done'
       this.store.saveSession(s)
@@ -147,7 +153,7 @@ export class ChatService {
   }
 
   private summarised(projectId: string): string[] {
-    return this.store.workspace().agents.map((a) => a.id).filter((id) => existsSync(this.store.summaryPath(projectId, id)))
+    return this.store.workspace().agents.map((a) => a.id).filter((id) => this.store.hasDoc(projectId, `${id}/summary.md`))
   }
 
   // The finished agent writes a short summary and a full report; then the next agent gets a fresh session.
@@ -273,7 +279,16 @@ export class ChatService {
     return input
   }
 
-  // Things waiting on the owner that live in session files.
+  // What is different in the records since this agent last answered in this chat.
+  private changedSince(session: Session): string {
+    const last = session.messages.filter((m) => m.role === 'assistant').at(-1)?.ts
+    if (!last || !session.projectId) return ''
+    const docs = this.store.docsChangedSince(session.projectId, last)
+    const events = this.store.events(session.projectId).filter((e) => e.ts > last).slice(-12).map((e) => `- ${e.text}`)
+    return [docs.length ? `Documents: ${docs.join(', ')}` : '', ...events].filter(Boolean).join('\n')
+  }
+
+  // Things waiting on the owner that live in chats.
   inbox(): { kind: 'plan' | 'memory' | 'report'; sessionId: string; agentId: string; title: string; detail: string }[] {
     const limit = this.store.workspace().memoryLimit
     const items: ReturnType<ChatService['inbox']> = []
@@ -350,25 +365,30 @@ export class ChatService {
     const cwd = project ? this.store.projectDir(project.id) : this.store.root
     mkdirSync(cwd, { recursive: true })
     const recorder = new Recorder(cwd)
+    const docs = docTools(this.store, project?.id ?? null)
+    const changes = (): Change[] => [...recorder.changes(), ...docs.changes()]
+    const agentIds = ws.agents.map((a) => a.id)
+    const verdictFor = (req: { tool: string; input: Record<string, unknown> }) => decide(req.tool, req.input, cwd, this.store.root, this.store.framework().freeResearch, agentIds)
     const earlier = session.messages.filter((m) => m.filesState === 'done').at(-1)
     const undoNote = earlier?.files ? `\n\nUNDO\nYour earlier reply created or changed: ${earlier.files.join(', ')}. If the owner says that was a mistake and wants it taken back, do not edit or delete anything yourself: put this empty block in your answer and the app restores it.\n\`\`\`simon-undo\n\`\`\`` : ''
     try {
       const run = this.engine.run({
         prompt: clean,
-        systemPrompt: buildSystemPrompt(this.promptFor(agent, project, session.handoffNote)) + undoNote,
+        systemPrompt: buildSystemPrompt({ ...this.promptFor(agent, project, session.handoffNote), changed: this.changedSince(session) }) + undoNote,
         model: fw.models[agent.id],
         cwd,
         resume: session.sdkSessionId,
         tools: toolsFor(agent, fw.tools[agent.id]),
+        docs,
         signal: ctl.signal,
         guard: (req) => {
-          const verdict = ctl.signal.aborted ? 'deny' : decide(req.tool, req.input, cwd, this.store.root, this.store.framework().freeResearch)
+          const verdict = ctl.signal.aborted ? 'deny' : verdictFor(req)
           if (verdict !== 'deny') recorder.before(req.tool, req.input)
           return verdict
         },
         askPermission: async (req) => {
           if (ctl.signal.aborted) return false
-          const verdict = decide(req.tool, req.input, cwd, this.store.root, this.store.framework().freeResearch)
+          const verdict = verdictFor(req)
           return verdict === 'ask' ? this.ask(sessionId, agent.name, req.tool, req.input) : verdict === 'allow'
         },
         onEvent: (e) => {
@@ -386,11 +406,11 @@ export class ChatService {
       // Stop must end the reply at once, without waiting for the engine to wind down.
       const stopped = new Promise<never>((_, reject) => ctl.signal.addEventListener('abort', () => reject(new Error('ABORTED')), { once: true }))
       await Promise.race([run, stopped])
-      this.finish(sessionId, answer, usage, sdkId, recorder.changes(), earlier?.id)
+      this.finish(sessionId, answer, usage, sdkId, changes(), earlier?.id)
       this.emit({ type: 'done', sessionId })
     } catch (err) {
       const aborted = ctl.signal.aborted
-      this.finish(sessionId, answer + (aborted ? ' [stopped]' : ''), usage, sdkId, recorder.changes())
+      this.finish(sessionId, answer + (aborted ? ' [stopped]' : ''), usage, sdkId, changes())
       if (aborted) this.emit({ type: 'done', sessionId })
       else this.emit({ type: 'error', sessionId, error: (err as Error).message })
     } finally {
@@ -427,7 +447,7 @@ export class ChatService {
     if (undone) msg.text = `${msg.text}\n\n${undone}`.trim()
     const id = newId()
     if (changes.length) {
-      this.store.kv.set(`undo:${id}`, changes)
+      this.store.saveUndo(id, changes)
       msg.files = changes.map((c) => c.path); msg.filesState = 'done'
     }
     if (msg.text || msg.plan || msg.actions || msg.files) { s.messages.push({ id, ts: new Date().toISOString(), ...msg }) }

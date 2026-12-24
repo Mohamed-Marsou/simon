@@ -52,7 +52,6 @@ export function FrameworkPage({ onOpenAgent, onBack }: { onOpenAgent: (id: strin
         <label>Name<input aria-label="Workspace name" value={name} onChange={(e) => { setName(e.target.value); setMsg('') }} /></label>
         <div className={s.inline}>
           <button onClick={async () => { const r = await window.simon.workspaces.exportFramework(); setMsg(r.ok ? `Saved to ${r.path}` : '') }}>Export this framework</button>
-          <button onClick={() => void window.simon.data.openFramework()}>Open framework folder</button>
         </div>
       </section>
 

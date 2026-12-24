@@ -40,25 +40,30 @@ export interface PromptInput {
   projectTypes?: { id: string; name: string; agents: string[] }[]
   reportSections?: string[]
   note?: string
+  changed?: string // what changed in the records since this agent last answered
 }
 
+export const DATA_RULE = `RECORDS
+The database documents and the project records given below are the truth. If they differ from anything said earlier in this chat, the records win. When something changed, say what changed. Never rely on your memory of a document: read it again.`
+
 export function buildSystemPrompt(i: PromptInput): string {
-  const head = `You are ${i.agent.name} in the "${i.workspace.name}" workspace.\n${i.role}\n\nRULES FOR EVERY AGENT\n${i.rules}\nPut only the few most important words, numbers or warnings in **bold**: the app shows them in red.`
+  const head = `You are ${i.agent.name} in the "${i.workspace.name}" workspace.\n${i.role}\n\nRULES FOR EVERY AGENT\n${i.rules}\nPut only the few most important words, numbers or warnings in **bold**: the app shows them in red.\n\n${DATA_RULE}`
   const body = i.agent.kind === 'master' || i.agent.id === 'master' ? masterPrompt(i) : [...agentPrompt(i), ...(i.agent.kind === 'lead' ? leadPrompt(i) : [])]
   const note = i.note ? `NOTE FROM YOUR PREVIOUS SESSION\n${i.note}` : ''
-  return [head, i.knowledge ? `KNOWLEDGE\n${i.knowledge}` : '', ...body, note].filter(Boolean).join('\n\n')
+  const changed = i.changed ? `CHANGED SINCE YOUR LAST REPLY\n${i.changed}` : ''
+  return [head, i.knowledge ? `KNOWLEDGE\n${i.knowledge}` : '', ...body, changed, note].filter(Boolean).join('\n\n')
 }
 
 function agentPrompt({ project, agent, brief, summaries, map, playbooks, reportSections }: PromptInput): string[] {
-  const books = playbooks?.length ? `PLAYBOOKS (open the one you need, not all)\n${playbooks.map((p) => `- ${p.name}: ${p.summary}\n  ${p.path}`).join('\n')}` : ''
+  const books = playbooks?.length ? `PLAYBOOKS (open the one you need with read_document, not all)\n${playbooks.map((p) => `- ${p.name}: ${p.summary}\n  ${p.path}`).join('\n')}` : ''
   if (!project) return [books, 'There is no project selected. Ask the owner which project this is for.'].filter(Boolean)
   return [
-    `PROJECT CONTEXT\nProject: ${project.name}${project.type ? ` (${project.type})` : ''}\n${brief || '(no brief file)'}`,
+    `PROJECT CONTEXT\nProject: ${project.name}${project.type ? ` (${project.type})` : ''}\n${brief || '(no brief yet)'}`,
     `YOUR CHECKLIST\n${checklistText(project, agent)}\nWork through your steps in order. Say which step id you are on.`,
     books,
     summaries ? `NOTES FROM EARLIER AGENTS\n${summaries}` : '',
-    map ? `PROJECT MAP (INDEX.md: open a file only if a step needs it; read decisions.md before deciding something that may be decided)\n${map}` : '',
-    reportSections?.length ? `FILES YOU LEAVE\nYour folder is ${agent.id}/. summary.md is short, report.md is the full detail. When asked for a report use these sections: ${reportSections.join(', ')}. Save it as ${agent.id}/report.md.` : ''
+    map ? `PROJECT MAP (INDEX.md: open a document with read_document only if a step needs it; read decisions.md before deciding something that may be decided)\n${map}` : '',
+    reportSections?.length ? `DOCUMENTS YOU LEAVE\nYours are under ${agent.id}/. ${agent.id}/summary.md is short, ${agent.id}/report.md is the full detail. When asked for a report use these sections: ${reportSections.join(', ')}. Save it with write_document as ${agent.id}/report.md. Make ordinary files only when the owner asks for a file.` : ''
   ]
 }
 
@@ -101,7 +106,7 @@ When you have enough, give a 2-line summary, say what you would question, and th
 {"projectName": "...", "type": "landing-page", "summary": "one line", "brief": "short: client, goal, deadline, budget, what exists, what is needed", "details": "everything else learned, in markdown", "checklists": {"scout": [{"title": "...", "required": true}]}}
 \`\`\`
 Keep the brief under 150 words: every agent reads it. Use only these agent ids: ${agentIds}. Give steps to specialists; give a lead a step only to coordinate. Include only agents this job needs, each with 1 to 12 concrete, checkable steps in order. The app shows the block to the owner for approval; do not claim it is approved.`,
-    project?.hasPlan ? `PROJECT CONTEXT\nCurrent project: ${project.name}\n${brief ?? ''}\n\n${status ?? ''}\nDetails are in INDEX.md, decisions.md and each agent's folder.`
+    project?.hasPlan ? `PROJECT CONTEXT\nCurrent project: ${project.name}\n${brief ?? ''}\n\n${status ?? ''}\nDetails are in INDEX.md, decisions.md and each agent's documents: read them with read_document.`
       : project ? `DRAFT PROJECT: "${project.name}" exists but has no plan yet. Interview the owner and write its plan.` : ''
   ]
 }

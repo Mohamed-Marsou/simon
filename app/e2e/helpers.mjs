@@ -22,7 +22,15 @@ export async function unlock(page, name = 'Tester', password = 'test-pass-123') 
   await page.getByLabel('Message').waitFor()
 }
 
-// Where one account keeps its plain files (documents agents read). The account folder appears at sign-up.
+// A document of the newest project, read from the app's records. Null when there is none.
+export const readDoc = (page, name) => page.evaluate(async (n) => {
+  const p = (await window.simon.data.load()).projects.at(-1)
+  if (!p) return null
+  const d = await window.simon.data.docs(p.id)
+  return n === 'notes.md' ? d.notes || null : d.files.find((f) => f.name === n)?.text ?? null
+}, name)
+
+// Where one account keeps its ordinary files (attachments, files an agent was asked to make).
 export function filesRoot(data) {
   const users = join(data, 'users')
   return join(users, readdirSync(users)[0], 'files')

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { mkdtempSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DataStore } from './store'
@@ -36,10 +36,9 @@ describe('bundled frameworks', () => {
 })
 
 describe('workspaces from frameworks', () => {
-  it('a new account starts with Altio, written as editable files', () => {
+  it('a new account starts with Altio, kept as editable texts', () => {
     expect(store.workspace().framework).toBe('altio'); expect(store.workspace().agents).toHaveLength(12)
     const fw = store.framework()
-    expect(existsSync(join(fw.dir, 'agents', 'scout.md'))).toBe(true)
     expect(fw.instructions('scout')).toContain('You are Scout')
     expect(fw.playbooks('scout').map((p) => p.name)).toEqual(['find-prospects', 'first-message', 'qualify-lead'])
     expect(fw.knowledgeFor('scout', 1500)).toContain('Ideal client')
@@ -77,7 +76,7 @@ describe('agents', () => {
     const legal = store.workspace().agents.find((a) => a.id === 'legal')!
     expect(legal).toMatchObject({ kind: 'specialist', parent: 'desk' }); expect(store.framework().instructions('legal')).toBe('Reads contracts.')
     store.removeAgent('legal'); expect(store.workspace().agents.some((a) => a.id === 'legal')).toBe(false)
-    expect(existsSync(join(store.framework().dir, 'agents', 'legal.md'))).toBe(false)
+    expect(store.framework().instructions('legal')).toBe('')
   })
   it('will not remove the master brain or an agent with steps in a project', () => {
     expect(() => store.removeAgent('master')).toThrow('CANNOT_REMOVE')
@@ -157,7 +156,7 @@ describe('dashboard', () => {
     expect(data.totals).toMatchObject({ projects: 1, stepsDone: 1, stepsOpen: 1 }); expect(data.projects[0]).toMatchObject({ pct: 50, state: 'active', type: 'landing-page' })
     expect(data.weekly.at(-1)!.done).toBe(1)
     const { html, path } = store.writeDashboard()
-    expect(existsSync(path)).toBe(true); expect(readFileSync(path, 'utf8')).toBe(html)
+    expect(store.readDoc('', path)).toBe(html)
     expect(html).toContain('Bora'); expect(html).not.toMatch(/<script|https?:\/\//)
   })
   it('flags stalled work, a crowded workspace and a plan limit', () => {

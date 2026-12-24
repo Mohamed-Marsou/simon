@@ -25,7 +25,7 @@ const api = {
     docs: (projectId: string): Promise<{ notes: string; files: { name: string; text: string }[] }> => ipcRenderer.invoke('project:docs', projectId),
     saveNotes: (projectId: string, text: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('project:notes', projectId, text),
     openFolder: (projectId: string): Promise<void> => ipcRenderer.invoke('project:folder', projectId),
-    openFramework: (): Promise<void> => ipcRenderer.invoke('framework:folder'),
+    exportDocs: (projectId: string): Promise<{ ok: boolean; value?: { path: string; count: number }; error?: string }> => ipcRenderer.invoke('project:export', projectId),
     createProject: (name: string): Promise<Project> => ipcRenderer.invoke('project:create', name)
   },
   settings: {
@@ -44,8 +44,7 @@ const api = {
   agents: {
     add: (name: string, icon: string, role?: string, opts?: { kind?: 'lead' | 'specialist'; parent?: string }): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('agent:add', name, icon, role, opts),
     update: (id: string, patch: { name?: string; icon?: string; role?: string; kind?: 'lead' | 'specialist'; parent?: string | null }): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('agent:update', id, patch),
-    remove: (id: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('agent:remove', id),
-    openFolder: (id: string): Promise<void> => ipcRenderer.invoke('agent:folder', id)
+    remove: (id: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('agent:remove', id)
   },
   steps: {
     action: (projectId: string, stepId: string, action: StepActionName, text?: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('step:action', projectId, stepId, action, text),

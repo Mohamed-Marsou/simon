@@ -57,7 +57,6 @@ export function AgentSettings({ agentId, onBack, onRemoved }: { agentId: string;
     setConfirm(false)
   }
   const a: AgentDef = agent
-  const where = `${view.dir}\\agents\\${agentId}.md`
 
   return (
     <div className={s.page}>
@@ -84,7 +83,7 @@ export function AgentSettings({ agentId, onBack, onRemoved }: { agentId: string;
       </section>
 
       {!master && <section className={s.card}><h3>Playbooks</h3>
-        <p className={s.dim}>Short how-to files for one kind of task. The agent sees only their names and opens the one it needs, so they cost nothing until used.</p>
+        <p className={s.dim}>Short how-to notes for one kind of task. The agent sees only their names and opens the one it needs, so they cost nothing until used.</p>
         {d.playbooks.map((p, i) => <details key={p.name} open={p.isNew}><summary>{p.name}</summary>
           <textarea className={s.code} aria-label={`Playbook ${p.name}`} rows={8} value={p.text} onChange={(e) => set({ playbooks: d.playbooks.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)) })} />
           <button className={s.danger} onClick={() => set({ playbooks: d.playbooks.filter((_, j) => j !== i) })}>Remove playbook</button></details>)}
@@ -108,15 +107,13 @@ export function AgentSettings({ agentId, onBack, onRemoved }: { agentId: string;
 
       <section className={s.card}><h3>Where it saves</h3>
         <ul className={s.paths}>
-          <li><b>Instructions</b><code>{where}</code></li>
-          <li><b>Playbooks</b><code>{view.dir}\playbooks\{agentId}\</code></li>
-          <li><b>In every project</b><code>projects\&lt;project&gt;\{agentId}\summary.md</code> short, and <code>report.md</code> full. Listed in the project's <code>INDEX.md</code>.</li>
+          <li><b>Instructions and playbooks</b>In your database. Edit them here: <code>agents/{agentId}.md</code></li>
+          <li><b>In every project</b><code>{agentId}/summary.md</code> short, and <code>{agentId}/report.md</code> full. Listed in the project's <code>INDEX.md</code>.</li>
         </ul>
-        <div className={s.inline}><button onClick={() => void window.simon.data.openFramework()}>Open framework folder</button>{!master && <button onClick={() => void window.simon.agents.openFolder(agentId)}>Open playbooks folder</button>}</div>
       </section>
 
       {!master && <section className={s.card}><h3>Remove this agent</h3>
-        {confirm ? <div className={s.inline}><span>Remove {d.name}? Its files in the framework are deleted.</span><button className={s.danger} onClick={() => void remove()}>Yes, remove</button><button onClick={() => setConfirm(false)}>Keep</button></div>
+        {confirm ? <div className={s.inline}><span>Remove {d.name}? Its instructions and playbooks are deleted.</span><button className={s.danger} onClick={() => void remove()}>Yes, remove</button><button onClick={() => setConfirm(false)}>Keep</button></div>
           : <button className={s.danger} onClick={() => setConfirm(true)}>Remove agent</button>}
       </section>}
     </div>

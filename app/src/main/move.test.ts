@@ -38,7 +38,7 @@ describe('moving a project between workspaces', () => {
     expect(session.sdkSessionId).toBeUndefined()
     expect(session.handoffNote).toContain('Look for cafes')
     expect(store.events(moved.id).slice(0, before.length).map((e) => e.ts)).toEqual(before.map((e) => e.ts))
-    expect(readFileSync(join(store.projectDir(moved.id), 'INDEX.md'), 'utf8')).toContain('scout/summary.md')
+    expect(store.readDoc(moved.id, 'INDEX.md')).toContain('scout/summary.md')
 
     const back = moveProject(store, moved.id, 'altio')
     store.switchWorkspace('altio')
@@ -48,12 +48,13 @@ describe('moving a project between workspaces', () => {
 
   it('can hand two agents to one and keeps every step and file', () => {
     const target = movePreview(store, id, other).targets[0].id
-    for (const a of ['scout', 'closure']) { mkdirSync(join(store.projectDir(id), a), { recursive: true }); writeFileSync(join(store.projectDir(id), a, 'report.md'), `from ${a}`) }
+    for (const a of ['scout', 'closure']) { store.putDoc(id, `${a}/report.md`, `from ${a}`); mkdirSync(join(store.projectDir(id), a), { recursive: true }); writeFileSync(join(store.projectDir(id), a, 'list.txt'), `file of ${a}`) }
     const moved = moveProject(store, id, other, { scout: target, closure: target })
     store.switchWorkspace(other)
     expect(moved.checklists[target].map((s) => s.title)).toEqual(['Find leads', 'Send devis'])
     expect(new Set(moved.checklists[target].map((s) => s.id)).size).toBe(2)
-    const report = readFileSync(join(store.projectDir(moved.id), target, 'report.md'), 'utf8')
+    const report = store.readDoc(moved.id, `${target}/report.md`)
+    expect(readFileSync(join(store.projectDir(moved.id), target, 'list.txt'), 'utf8')).toMatch(/file of (scout|closure)[\s\S]*file of (scout|closure)/)
     expect(report).toContain('from scout'); expect(report).toContain('from closure')
     expect(existsSync(join(store.projectDir(moved.id), '_moving-scout'))).toBe(false)
   })

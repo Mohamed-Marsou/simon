@@ -8,7 +8,7 @@ import { ChatService, type ChatEvent } from './chat'
 import { MockEngine } from './engine'
 import { decide } from './policy'
 import { buildSystemPrompt, KICKOFF } from './prompts'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { writeFileSync } from 'node:fs'
 
 const mk = (dir: string): DataStore => new DataStore(dir, undefined, undefined, PIPELINE_PACK)
 let store: DataStore, events: ChatEvent[], chat: ChatService
@@ -46,7 +46,7 @@ describe('ChatService', () => {
 })
 
 describe('approvals and limits', () => {
-  beforeEach(() => { writeFileSync(join(store.framework().dir, 'framework.json'), JSON.stringify({ freeResearch: false })) })
+  beforeEach(() => { store.saveFramework({ config: { freeResearch: false } }) })
   it('asks before a web search and continues when allowed', async () => {
     const s = store.createSession('scout', null)
     const p = chat.send(s.id, 'please search for clinics')
@@ -170,7 +170,7 @@ describe('framework: folders, hand-over and low token use', () => {
     expect(store.readDoc(id, 'scout/summary.md')).toContain('Mock summary')
     expect(store.readDoc(id, 'scout/report.md')).toContain('Mock full report')
     expect(events.filter((e) => e.type === 'handover').at(-1)).toMatchObject({ agentId: 'skeptic' })
-    expect(readFileSync(join(store.projectDir(id), 'plan.md'), 'utf8')).toContain('- [x] SC-01')
+    expect(store.readDoc(id, 'plan.md')).toContain('- [x] SC-01')
     const skeptic = calls.at(-1)!.systemPrompt
     expect(skeptic).toContain('Mock summary'); expect(skeptic).toContain('scout/report.md'); expect(skeptic).not.toContain('Mock full report')
   })
@@ -182,11 +182,9 @@ describe('framework: folders, hand-over and low token use', () => {
     expect(calls.at(-1)!.systemPrompt).not.toContain('SECRET-SCOUT')
     expect(calls.at(-1)!.systemPrompt).toContain('scout/summary.md')
   })
-  it('seeds editable framework files and uses them', async () => {
+  it('uses the instructions the owner edited', async () => {
     const calls = spy()
-    const dir = store.framework().dir
-    expect(existsSync(join(dir, 'agents', 'scout.md'))).toBe(true)
-    writeFileSync(join(dir, 'agents', 'scout.md'), 'MY OWN SCOUT RULES')
+    store.saveFramework({ instruction: { agentId: 'scout', text: 'MY OWN SCOUT RULES' } })
     await chat.send(store.createSession('scout', null).id, 'hi')
     expect(calls.at(-1)!.systemPrompt).toContain('MY OWN SCOUT RULES')
   })

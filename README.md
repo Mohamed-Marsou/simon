@@ -83,7 +83,7 @@ Each project folder has `brief.md` (short), `brief-full.md`, `plan.md`, `status.
 
 ## Accounts, frameworks and agents
 
-- First run: create an account (name and password). The app state is kept in a local SQLite file, every value encrypted with a key that only your password (or the recovery key shown once) can open. Project documents stay plain files, because agents read them.
+- First run: create an account (name and password). Projects, chats, documents, agent instructions and settings are kept in a local SQLite database, encrypted as a whole with a key that only your password (or the recovery key shown once) can open. Only attachments and files you ask an agent to make are ordinary files; documents can be exported from a project. Data from an older version is backed up and moved into the database at the first log in.
 - Closing the window hides it to the tray. Agents keep working. Quit from the tray icon.
 - A **framework** is a roster of agents plus every text they use. Bundled: Altio agency (3 leads, 8 specialists), Website pipeline, Personal projects, Blank. Each workspace has its own. Export and import a framework as one JSON file.
 - Per workspace, `framework/` holds `rules.md`, `goals.md`, `framework.json`, `agents/<id>.md` (the pre-prompt of each agent), `playbooks/<id>/*.md` and `knowledge/*.md`. Everything is editable in the app (the gear on an agent, Settings, Edit the framework).

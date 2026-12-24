@@ -9,7 +9,8 @@ import { ChatService } from './chat'
 import { movePreview } from './move'
 import { ClaudeEngine, MockEngine } from './engine'
 import { Accounts } from './accounts'
-import { SqliteKv, type Kv } from './kv'
+import { openDb } from './db'
+import { migrateAccount } from './migrate'
 import { APP_ICON, TRAY_ICON } from './icon'
 
 // Test hook: feed a wav file to the microphone instead of a real device.
@@ -25,7 +26,7 @@ let store: DataStore
 let chat: ChatService
 const dataRoot = (): string => process.env['SIMON_DATA'] ?? join(app.getPath('userData'), 'data')
 const accounts = new Accounts(dataRoot())
-let session_: { id: string; name: string; kv: Kv } | null = null
+let session_: { id: string; name: string } | null = null
 let unlocked = false
 let quitting = false
 let tray: Tray | null = null
@@ -43,12 +44,15 @@ const broadcast = (channel: string, payload?: unknown): void => { for (const w o
 
 function startSession(id: string, key: Buffer): void {
   if (session_ && session_.id === id) { unlocked = true; return }
-  if (session_) { chat.stopAll(); session_.kv.close() }
+  if (session_) { chat.stopAll(); store.db.close(); session_ = null }
   const info = accounts.list().find((a) => a.id === id)!
   const dir = accounts.userDir(id)
-  const kv = new SqliteKv(join(dir, 'simon.db'), key)
-  session_ = { id, name: info.name, kv }
-  store = new DataStore(join(dir, 'files'), kv, undefined, templateById(process.env['SIMON_TEMPLATE']))
+  try { migrateAccount(dir, key) } catch (e) { // data from before the database is copied in once
+    console.error(e)
+    throw new Error('MIGRATION_FAILED')
+  }
+  store = new DataStore(join(dir, 'files'), openDb(join(dir, 'data.db'), key), undefined, templateById(process.env['SIMON_TEMPLATE']))
+  session_ = { id, name: info.name }
   chat = new ChatService(store, process.env['SIMON_ENGINE'] === 'mock' ? new MockEngine() : new ClaudeEngine(app.isPackaged ? join(process.resourcesPath, 'app.asar.unpacked/node_modules/@anthropic-ai/claude-agent-sdk-win32-x64/claude.exe') : undefined), (ev) => broadcast('chat:event', ev))
   chat.closeStaleMissions()
   unlocked = true
@@ -125,7 +129,14 @@ secure('step:add', (_e, pid: string, agentId: string, title: string, required: b
 secure('project:events', (_e, pid: string) => store.events(pid))
 secure('project:docs', (_e, pid: string) => ({ notes: store.readNotes(pid), files: store.listDocs(pid).filter((f) => f !== 'notes.md').map((name) => ({ name, text: store.readDoc(pid, name) })) }))
 secure('project:folder', (_e, pid: string) => { if (store.getProject(pid)) void shell.openPath(store.projectDir(pid)) })
-secure('framework:folder', () => { void shell.openPath(store.framework().dir) })
+secure('project:export', async (_e, pid: string) => {
+  const p = store.getProject(pid)
+  if (!p) return { ok: false }
+  const r = await dialog.showOpenDialog({ title: 'Export documents to', properties: ['openDirectory', 'createDirectory'] })
+  if (r.canceled || !r.filePaths[0]) return { ok: false }
+  const folder = join(r.filePaths[0], `${p.id}-documents`)
+  return guard(() => ({ path: folder, count: store.exportDocs(pid, folder) }))
+})
 secure('project:notes', (_e, pid: string, text: string) => guard(() => store.saveNotes(pid, String(text))))
 secure('settings:get', () => store.settings())
 secure('settings:set', (_e, patch) => store.saveSettings(patch))
@@ -192,12 +203,18 @@ secure('framework:import', async (_e, name: string) => {
 })
 secure('templates:list', () => TEMPLATES.map((t) => ({ id: t.id, name: t.name, description: t.description, agents: t.agents.filter((a) => a.kind !== 'master').length })))
 secure('dashboard:make', () => store.writeDashboard())
-secure('dashboard:open', (_e, path: string) => { void shell.openPath(String(path)) })
+secure('dashboard:open', (_e, path: string) => {
+  // The report is a record; a copy is written only to show it in the browser.
+  const html = /^reports\/dashboard-[\d-]+\.html$/.test(String(path)) ? store.getDoc('', String(path)) : null
+  if (html === null) return
+  const file = join(app.getPath('temp'), 'simon-dashboard.html')
+  writeFileSync(file, html, 'utf8')
+  void shell.openPath(file)
+})
 secure('files:undo', (_e, sessionId: string, messageId: string, direction: 'undo' | 'redo') => guard(() => chat.undo(String(sessionId), String(messageId), direction === 'redo' ? 'redo' : 'undo')))
 secure('project:movePreview', (_e, id: string, to: string) => guard(() => movePreview(store, String(id), String(to))))
 secure('project:move', (_e, id: string, to: string, choices: Record<string, string>) => guard(() => chat.move(String(id), String(to), choices ?? {})))
 secure('project:convert', (_e, id: string) => guard(() => store.startDelivery(String(id))))
-secure('agent:folder', (_e, id: string) => { void shell.openPath(join(store.framework().dir, 'playbooks', String(id))) })
 secure('inbox:list', () => chat.inbox())
 secure('approval:list', () => chat.approvals())
 secure('approval:respond', (_e, id: string, allow: boolean) => chat.respond(id, Boolean(allow)))

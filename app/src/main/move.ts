@@ -4,7 +4,8 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renam
 import { join } from 'node:path'
 import type { AgentDef, Message, Project, Session, Step } from '../shared/schema'
 import { DataStore } from './store'
-import { fileSlug } from './framework'
+import { writeSession } from './records'
+import { agentFiles } from './framework'
 
 export const NEW_AGENT = 'new' // copy the agent, with its instructions and playbooks, to the other workspace
 
@@ -13,7 +14,6 @@ export interface MovePreview {
   targets: { id: string; name: string }[] // who can take it over there
 }
 
-const wsDir = (store: DataStore, id: string): string => join(store.root, 'workspaces', id)
 const subfolders = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory() && d.name !== 'files').map((d) => d.name)
 
 function sessionsOf(store: DataStore, projectId: string): Session[] {
@@ -23,7 +23,8 @@ function sessionsOf(store: DataStore, projectId: string): Session[] {
 // Every agent that owns something in the project. The master brain is matched on its own.
 function involved(store: DataStore, p: Project): AgentDef[] {
   const dir = store.projectDir(p.id)
-  const ids = new Set([...Object.keys(p.checklists), ...sessionsOf(store, p.id).map((s) => s.agentId), ...(existsSync(dir) ? subfolders(dir) : [])])
+  const folders = store.listDocs(p.id).filter((d) => d.includes('/')).map((d) => d.split('/')[0])
+  const ids = new Set([...Object.keys(p.checklists), ...sessionsOf(store, p.id).map((s) => s.agentId), ...folders, ...(existsSync(dir) ? subfolders(dir) : [])])
   return store.workspace().agents.filter((a) => a.kind !== 'master' && ids.has(a.id))
 }
 
@@ -34,7 +35,7 @@ function open(store: DataStore, projectId: string, toId: string): { p: Project; 
   const p = store.getProject(projectId)
   if (!p) throw new Error('PROJECT_NOT_FOUND')
   if (toId === store.workspaceId || !store.listWorkspaces().some((w) => w.id === toId)) throw new Error('WORKSPACE_NOT_FOUND')
-  return { p, there: new DataStore(store.root, store.kv, toId) }
+  return { p, there: new DataStore(store.root, store.db, toId) }
 }
 
 export function movePreview(store: DataStore, projectId: string, toId: string): MovePreview {
@@ -57,13 +58,9 @@ function copyAgent(store: DataStore, there: DataStore, a: AgentDef): AgentDef {
   const copy: AgentDef = { id, name: a.name, icon: a.icon, role: a.role, kind: a.kind, prefix, ...(parent ? { parent } : {}) }
   there.saveWorkspace({ ...w, agents: [...w.agents, copy] })
   const fw = store.framework()
-  const dir = join(wsDir(store, there.workspaceId), 'framework')
-  mkdirSync(join(dir, 'agents'), { recursive: true })
-  writeFileSync(join(dir, 'agents', `${id}.md`), `${fw.instructions(a.id) || a.role}\n`, 'utf8')
-  for (const b of fw.playbooks(a.id)) {
-    mkdirSync(join(dir, 'playbooks', id), { recursive: true })
-    writeFileSync(join(dir, 'playbooks', id, `${fileSlug(b.name)}.md`), `${b.text}\n`, 'utf8')
-  }
+  const files = agentFiles(store.db, there.workspaceId)
+  files.put(`agents/${id}.md`, `${fw.instructions(a.id) || a.role}\n`)
+  for (const b of fw.playbooks(a.id)) files.put(`playbooks/${id}/${b.name}.md`, `${b.text}\n`)
   there.framework()
   return copy
 }
@@ -84,11 +81,25 @@ function renameFolders(dir: string, map: Map<string, string>): void {
     mkdirSync(to, { recursive: true })
     for (const name of readdirSync(join(dir, `_moving-${f}`))) {
       const from = join(dir, `_moving-${f}`, name)
-      if (existsSync(join(to, name))) appendFileSync(join(to, name), `\n\n${readFileSync(from, 'utf8')}`, 'utf8')
-      else renameSync(from, join(to, name))
+      if (!existsSync(join(to, name))) renameSync(from, join(to, name))
+      else if (/\.(md|txt)$/i.test(name)) appendFileSync(join(to, name), `\n\n${readFileSync(from, 'utf8')}`, 'utf8')
+      else renameSync(from, join(to, `${f}-${name}`))
     }
     rmSync(join(dir, `_moving-${f}`), { recursive: true, force: true })
   }
+}
+
+// Documents take the new agent's folder name. Two agents merged into one keep both texts.
+function movedDocs(store: DataStore, projectId: string, map: Map<string, string>): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const path of store.listDocs(projectId)) {
+    const [first, ...rest] = path.split('/')
+    const name = rest.length ? [map.get(first) ?? first, ...rest].join('/') : path
+    const text = store.readDoc(projectId, path)
+    const had = out.get(name)
+    out.set(name, had === undefined ? text : `${had}\n\n${text}`)
+  }
+  return out
 }
 
 export function moveProject(store: DataStore, projectId: string, toId: string, choices: Record<string, string> = {}): Project {
@@ -107,67 +118,82 @@ export function moveProject(store: DataStore, projectId: string, toId: string, c
   while (there.getProject(id) || existsSync(there.projectDir(id))) id = `${p.id}-${n++}`
   const dir = there.projectDir(id)
   mkdirSync(join(dir, '..'), { recursive: true })
-  if (existsSync(store.projectDir(p.id))) {
+  const onDisk = existsSync(store.projectDir(p.id))
+  if (onDisk) {
     try { renameSync(store.projectDir(p.id), dir) } catch { throw new Error('FOLDER_IN_USE') }
   } else mkdirSync(dir, { recursive: true })
 
   const map = new Map<string, string>()
-  const master = (s: DataStore): string => s.workspace().agents.find((a) => a.kind === 'master')?.id ?? 'master'
-  map.set(master(store), master(there))
-  for (const a of work) {
-    const choice = choices[a.id] ?? matchFor(a, there.workspace().agents)?.id ?? NEW_AGENT
-    map.set(a.id, choice === NEW_AGENT ? copyAgent(store, there, a).id : choice)
-  }
-  const to = (agentId: string): string => map.get(agentId) ?? agentId
-  const rekey = <T>(r: Record<string, T[]>): Record<string, T[]> => {
-    const out: Record<string, T[]> = {}
-    for (const [k, v] of Object.entries(r)) out[to(k)] = [...(out[to(k)] ?? []), ...v]
-    return out
-  }
+  let next!: Project
+  // All of the database changes happen, or none of them.
+  const write = (): void => {
+    const master = (s: DataStore): string => s.workspace().agents.find((a) => a.kind === 'master')?.id ?? 'master'
+    map.set(master(store), master(there))
+    for (const a of work) {
+      const choice = choices[a.id] ?? matchFor(a, there.workspace().agents)?.id ?? NEW_AGENT
+      map.set(a.id, choice === NEW_AGENT ? copyAgent(store, there, a).id : choice)
+    }
+    const to = (agentId: string): string => map.get(agentId) ?? agentId
+    const rekey = <T>(r: Record<string, T[]>): Record<string, T[]> => {
+      const out: Record<string, T[]> = {}
+      for (const [k, v] of Object.entries(r)) out[to(k)] = [...(out[to(k)] ?? []), ...v]
+      return out
+    }
 
-  // Steps take the new agent's prefix.
-  const stepIds = new Map<string, string>()
-  const checklists: Record<string, Step[]> = {}
-  for (const [agentId, steps] of Object.entries(rekey(p.checklists))) {
-    const prefix = there.workspace().agents.find((a) => a.id === agentId)?.prefix ?? 'ST'
-    checklists[agentId] = steps.map((s, i) => {
-      const next = `${prefix}-${String(i + 1).padStart(2, '0')}`
-      stepIds.set(s.id, next)
-      return { ...s, id: next }
-    })
+    // Steps take the new agent's prefix.
+    const stepIds = new Map<string, string>()
+    const checklists: Record<string, Step[]> = {}
+    for (const [agentId, steps] of Object.entries(rekey(p.checklists))) {
+      const prefix = there.workspace().agents.find((a) => a.id === agentId)?.prefix ?? 'ST'
+      checklists[agentId] = steps.map((s, i) => {
+        const nextId = `${prefix}-${String(i + 1).padStart(2, '0')}`
+        stepIds.set(s.id, nextId)
+        return { ...s, id: nextId }
+      })
+    }
+    next = {
+      ...p, id, checklists,
+      ...(p.order ? { order: [...new Set(p.order.map(to))] } : {}),
+      ...(p.side ? { side: [...new Set(p.side.map(to))] } : {})
+    }
+
+    const docs = movedDocs(store, projectId, map)
+    // A merged agent with a required step still open has not finished, whatever one of them wrote before.
+    for (const [agentId, steps] of Object.entries(checklists)) {
+      const summary = docs.get(`${agentId}/summary.md`)
+      if (summary !== undefined && steps.some((s) => s.required && s.state === 'todo')) {
+        docs.delete(`${agentId}/summary.md`)
+        docs.set(`${agentId}/earlier-summary.md`, summary)
+      }
+    }
+
+    there.saveProject(next)
+    for (const [path, text] of docs) there.putDoc(id, path, text)
+    const moveEvent = store.db.prepare('update events set ws_id = ?, project_id = ?, step_id = ? where ws_id = ? and project_id = ? and step_id is ?')
+    for (const stepId of new Set(events.map((e) => e.stepId ?? null))) {
+      moveEvent.run(toId, id, stepId === null ? null : stepIds.get(stepId) ?? stepId, fromId, projectId, stepId)
+    }
+    there.addEvent(id, { type: 'handoff', text: `Moved here from ${fromName}` })
+
+    for (const s of sessions) {
+      const note = s.sdkSessionId ? noteFor(s) : s.handoffNote
+      const messages = s.messages.map((m) => ({
+        ...m,
+        ...(m.plan ? { plan: { ...m.plan, checklists: rekey(m.plan.checklists) } } : {}),
+        ...(m.actions ? { actions: { ...m.actions, ...(m.actions.open ? { open: to(m.actions.open) } : {}), background: m.actions.background.map((b) => ({ ...b, agent: to(b.agent) })) } } : {})
+      }))
+      const { sdkSessionId: _gone, ...rest } = s
+      writeSession(store.db, { ...rest, workspaceId: toId, agentId: to(s.agentId), projectId: id, messages, memoryPct: 0, ...(note ? { handoffNote: note } : {}) })
+    }
+    for (const table of ['documents', 'steps']) store.db.prepare(`delete from ${table} where ws_id = ? and project_id = ?`).run(fromId, projectId)
+    store.db.prepare('delete from projects where ws_id = ? and id = ?').run(fromId, projectId)
   }
-  const next: Project = {
-    ...p, id, checklists,
-    ...(p.order ? { order: [...new Set(p.order.map(to))] } : {}),
-    ...(p.side ? { side: [...new Set(p.side.map(to))] } : {})
+  try { store.db.transaction(write)() } catch (e) {
+    if (onDisk) renameSync(dir, store.projectDir(p.id))
+    throw e
   }
 
   renameFolders(dir, map)
-  // A merged agent with a required step still open has not finished, whatever one of them wrote before.
-  for (const [agentId, steps] of Object.entries(checklists)) {
-    const summary = there.summaryPath(id, agentId)
-    if (steps.some((s) => s.required && s.state === 'todo') && existsSync(summary)) renameSync(summary, summary.replace(/summary\.md$/, 'earlier-summary.md'))
-  }
-
-  there.saveProject(next)
-  for (const e of events) there.addEvent(id, { type: e.type, text: e.text, ...(e.stepId ? { stepId: stepIds.get(e.stepId) ?? e.stepId } : {}) })
-  // Keep the original times of the history.
-  store.kv.set(`ws:${toId}:events:${id}`, there.events(id).map((e, i) => ({ ...e, ts: events[i].ts })))
-  there.addEvent(id, { type: 'handoff', text: `Moved here from ${fromName}` })
-
-  for (const s of sessions) {
-    const note = s.sdkSessionId ? noteFor(s) : s.handoffNote
-    const messages = s.messages.map((m) => ({
-      ...m,
-      ...(m.plan ? { plan: { ...m.plan, checklists: rekey(m.plan.checklists) } } : {}),
-      ...(m.actions ? { actions: { ...m.actions, ...(m.actions.open ? { open: to(m.actions.open) } : {}), background: m.actions.background.map((b) => ({ ...b, agent: to(b.agent) })) } } : {})
-    }))
-    const { sdkSessionId: _gone, ...rest } = s
-    store.kv.set(`ws:${toId}:session:${s.id}`, { ...rest, workspaceId: toId, agentId: to(s.agentId), projectId: id, messages, memoryPct: 0, ...(note ? { handoffNote: note } : {}) })
-    store.kv.delete(`ws:${fromId}:session:${s.id}`)
-  }
-  store.kv.delete(`ws:${fromId}:events:${projectId}`)
-  store.kv.delete(`ws:${fromId}:project:${projectId}`)
   if (next.hasPlan) there.writeDocs(next)
   else there.writeIndex(next)
   return next

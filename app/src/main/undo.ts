@@ -8,9 +8,25 @@ const MAX = 2_000_000 // bytes; bigger files are not kept
 
 export interface Change {
   path: string // relative to the folder the agent works in, so it survives a project move
-  before: string | null // base64; null = the file did not exist
+  before: string | null // base64 for files, plain text for documents; null = did not exist
   after: string | null
   dirs: string[] // folders that did not exist before, deepest first
+  doc?: boolean // a document in the database, not a file
+}
+
+export interface DocStore { get: (path: string) => string | null; put: (path: string, text: string) => void; remove: (path: string) => void }
+
+// The same rule for documents: one changed again since is left alone.
+export function revertDocs(docs: DocStore, changes: Change[], direction: 'undo' | 'redo'): { done: string[]; skipped: string[] } {
+  const done: string[] = [], skipped: string[] = []
+  for (const c of changes) {
+    const [from, to] = direction === 'undo' ? [c.after, c.before] : [c.before, c.after]
+    if (docs.get(c.path) !== from) { skipped.push(c.path); continue }
+    if (to === null) docs.remove(c.path)
+    else docs.put(c.path, to)
+    done.push(c.path)
+  }
+  return { done, skipped }
 }
 
 const read = (f: string): string | null => (existsSync(f) && statSync(f).isFile() ? readFileSync(f).toString('base64') : null)

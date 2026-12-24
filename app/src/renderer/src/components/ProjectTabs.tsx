@@ -29,6 +29,7 @@ export function ProjectTab({ tab, projectId, onOpenSession }: { tab: Exclude<Tab
   </div>
   if (tab === 'Files') return <div className={s.page}>
     <button className={s.row} onClick={() => void window.simon.data.openFolder(projectId)}><b>Open project folder</b></button>
+    <button className={s.row} onClick={() => void window.simon.data.exportDocs(projectId)}><b>Export documents</b></button>
     {docs?.files.length === 0 && <p className={s.dim}>No files yet. They are written when you approve a plan.</p>}
     {docs?.files.map((f) => <details key={f.name}><summary>{f.name}</summary><Markdown text={f.text} /></details>)}
   </div>

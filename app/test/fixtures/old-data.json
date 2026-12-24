@@ -1,0 +1,512 @@
+{
+ "state": {
+  "limits": {
+   "five_hour": {
+    "utilization": 4,
+    "resetsAt": 1798164058
+   },
+   "seven_day": {
+    "utilization": 11,
+    "resetsAt": 1798581658
+   }
+  },
+  "settings": {
+   "workspaceId": "personal",
+   "theme": "dark",
+   "soundPack": "soft",
+   "speakReplies": false,
+   "introDone": true,
+   "lockOnClose": true
+  },
+  "undo:7f40ee85": [
+   {
+    "path": "x/README.md",
+    "before": null,
+    "dirs": [
+     "x"
+    ],
+    "after": "IyBYCg=="
+   }
+  ],
+  "ws:altio:events:clinic-website": [
+   {
+    "ts": "2026-12-24T22:00:55.429Z",
+    "type": "plan",
+    "text": "Plan approved: Clinic website"
+   },
+   {
+    "ts": "2026-12-24T22:00:55.783Z",
+    "type": "confirm",
+    "stepId": "SC-01",
+    "text": "Competitor list: ok"
+   },
+   {
+    "ts": "2026-12-24T22:00:55.798Z",
+    "type": "confirm",
+    "stepId": "SC-02",
+    "text": "Demand evidence: ok"
+   },
+   {
+    "ts": "2026-12-24T22:00:55.808Z",
+    "type": "handoff",
+    "text": "Scout finished; notes passed on"
+   }
+  ],
+  "ws:altio:project:clinic-website": {
+   "id": "clinic-website",
+   "name": "Clinic website",
+   "createdAt": "2026-12-24T22:00:55.406Z",
+   "hasPlan": true,
+   "type": "full-website",
+   "checklists": {
+    "scout": [
+     {
+      "id": "SC-01",
+      "title": "Competitor list",
+      "required": true,
+      "state": "done",
+      "doneAt": "2026-12-24T22:00:55.782Z"
+     },
+     {
+      "id": "SC-02",
+      "title": "Demand evidence",
+      "required": true,
+      "state": "done",
+      "doneAt": "2026-12-24T22:00:55.796Z"
+     }
+    ],
+    "closure": [
+     {
+      "id": "CL-01",
+      "title": "Risks ranked",
+      "required": true,
+      "state": "todo"
+     },
+     {
+      "id": "CL-02",
+      "title": "Verdict",
+      "required": false,
+      "state": "todo"
+     }
+    ],
+    "expand": [
+     {
+      "id": "EX-01",
+      "title": "Persona and brief",
+      "required": true,
+      "state": "todo"
+     }
+    ]
+   }
+  },
+  "ws:altio:session:59780998": {
+   "id": "59780998",
+   "workspaceId": "altio",
+   "agentId": "scout",
+   "projectId": "clinic-website",
+   "title": "Scout: Clinic website",
+   "createdAt": "2026-12-24T22:00:55.434Z",
+   "updatedAt": "2026-12-24T22:00:55.779Z",
+   "tokens": {
+    "input": 1000,
+    "output": 40
+   },
+   "memoryPct": 1,
+   "messages": [
+    {
+     "id": "9b5d93a6",
+     "role": "user",
+     "text": "Start your first open step. Open only the files that step needs.",
+     "ts": "2026-12-24T22:00:55.449Z"
+    },
+    {
+     "id": "fa85836e",
+     "ts": "2026-12-24T22:00:55.778Z",
+     "role": "assistant",
+     "text": "Mock reply to: Start your first open step. Open only the files that step needs."
+    }
+   ],
+   "sdkSessionId": "mock-1"
+  },
+  "ws:altio:session:83c8d72c": {
+   "id": "83c8d72c",
+   "workspaceId": "altio",
+   "agentId": "scout",
+   "projectId": "clinic-website",
+   "title": "write a readme please",
+   "createdAt": "2026-12-24T22:00:58.336Z",
+   "updatedAt": "2026-12-24T22:00:58.669Z",
+   "tokens": {
+    "input": 1000,
+    "output": 40
+   },
+   "memoryPct": 1,
+   "messages": [
+    {
+     "id": "644c9114",
+     "role": "user",
+     "text": "write a readme please",
+     "ts": "2026-12-24T22:00:58.391Z"
+    },
+    {
+     "id": "7f40ee85",
+     "ts": "2026-12-24T22:00:58.667Z",
+     "role": "assistant",
+     "text": "Mock reply to: write a readme please",
+     "files": [
+      "x/README.md"
+     ],
+     "filesState": "done"
+    }
+   ],
+   "sdkSessionId": "mock-1"
+  },
+  "ws:altio:session:e921b202": {
+   "id": "e921b202",
+   "workspaceId": "altio",
+   "agentId": "closure",
+   "projectId": "clinic-website",
+   "title": "Closure: Clinic website",
+   "createdAt": "2026-12-24T22:00:56.097Z",
+   "updatedAt": "2026-12-24T22:00:56.441Z",
+   "tokens": {
+    "input": 1000,
+    "output": 40
+   },
+   "memoryPct": 1,
+   "messages": [
+    {
+     "id": "90e95bc5",
+     "role": "user",
+     "text": "Start your first open step. Open only the files that step needs.",
+     "ts": "2026-12-24T22:00:56.106Z"
+    },
+    {
+     "id": "84518479",
+     "ts": "2026-12-24T22:00:56.439Z",
+     "role": "assistant",
+     "text": "Mock reply to: Start your first open step. Open only the files that step needs."
+    }
+   ],
+   "sdkSessionId": "mock-1"
+  },
+  "ws:altio:session:e9d64db0": {
+   "id": "e9d64db0",
+   "workspaceId": "altio",
+   "agentId": "master",
+   "projectId": "clinic-website",
+   "title": "A booking site for a dental clinic",
+   "createdAt": "2026-12-24T22:00:54.314Z",
+   "updatedAt": "2026-12-24T22:00:55.430Z",
+   "sdkSessionId": "mock-2",
+   "tokens": {
+    "input": 3000,
+    "output": 80
+   },
+   "memoryPct": 1,
+   "messages": [
+    {
+     "id": "98b1eea0",
+     "role": "user",
+     "text": "A booking site for a dental clinic",
+     "ts": "2026-12-24T22:00:54.331Z"
+    },
+    {
+     "id": "8db7faa7",
+     "role": "assistant",
+     "text": "Who books appointments today, and what must the site prove in the first 10 seconds?",
+     "ts": "2026-12-24T22:00:54.721Z"
+    },
+    {
+     "id": "1080c995",
+     "role": "user",
+     "text": "Reception books by phone",
+     "ts": "2026-12-24T22:00:54.774Z"
+    },
+    {
+     "id": "173cfcee",
+     "role": "assistant",
+     "text": "Clear. Here is the plan.\n\nApprove it to start.",
+     "ts": "2026-12-24T22:00:55.395Z",
+     "chip": "Plan ready",
+     "plan": {
+      "projectName": "Clinic website",
+      "summary": "A modern booking site for a dental clinic.",
+      "type": "full-website",
+      "brief": "Client: a dental clinic. Goal: online booking.",
+      "details": "Reception books by phone today.",
+      "checklists": {
+       "scout": [
+        {
+         "title": "Competitor list",
+         "required": true
+        },
+        {
+         "title": "Demand evidence",
+         "required": true
+        }
+       ],
+       "closure": [
+        {
+         "title": "Risks ranked",
+         "required": true
+        },
+        {
+         "title": "Verdict",
+         "required": false
+        }
+       ],
+       "expand": [
+        {
+         "title": "Persona and brief",
+         "required": true
+        }
+       ]
+      }
+     },
+     "planState": "approved"
+    }
+   ]
+  },
+  "ws:altio:usage": {
+   "2026-12-24": 6200
+  },
+  "ws:altio:workspace": {
+   "id": "altio",
+   "name": "Altio",
+   "voiceId": "simon",
+   "accent": "#5b9dff",
+   "projectLimit": 5,
+   "memoryLimit": 70,
+   "framework": "altio",
+   "agents": [
+    {
+     "id": "master",
+     "name": "Master brain",
+     "icon": "master",
+     "prefix": "MB",
+     "role": "Knows every project and your goals. Plans, tracks progress and sends work to the right area.",
+     "kind": "master"
+    },
+    {
+     "id": "desk",
+     "name": "Desk",
+     "icon": "pin",
+     "prefix": "DK",
+     "role": "Lead of everything about clients: finding them, closing them, keeping them.",
+     "kind": "lead"
+    },
+    {
+     "id": "scout",
+     "name": "Scout",
+     "icon": "compass",
+     "prefix": "SC",
+     "role": "Finds and qualifies new leads. Never contacts anyone.",
+     "kind": "specialist",
+     "parent": "desk"
+    },
+    {
+     "id": "closure",
+     "name": "Closure",
+     "icon": "key",
+     "prefix": "CL",
+     "role": "Takes a qualified lead through brief, devis and closing.",
+     "kind": "specialist",
+     "parent": "desk"
+    },
+    {
+     "id": "expand",
+     "name": "Expand",
+     "icon": "leaf",
+     "prefix": "EX",
+     "role": "After delivery: care, a regular relationship, upsell, V2, referrals.",
+     "kind": "specialist",
+     "parent": "desk"
+    },
+    {
+     "id": "studio",
+     "name": "Studio",
+     "icon": "palette",
+     "prefix": "ST",
+     "role": "Lead of everything that makes the client work: brand, build and quality.",
+     "kind": "lead"
+    },
+    {
+     "id": "branding",
+     "name": "Branding",
+     "icon": "sparkle",
+     "prefix": "BR",
+     "role": "Competitors, brand, design and page copy for a client project.",
+     "kind": "specialist",
+     "parent": "studio"
+    },
+    {
+     "id": "dev",
+     "name": "Dev",
+     "icon": "code",
+     "prefix": "DV",
+     "role": "Architecture, front end, back end, database and hosting.",
+     "kind": "specialist",
+     "parent": "studio"
+    },
+    {
+     "id": "quality",
+     "name": "Quality",
+     "icon": "shield",
+     "prefix": "QU",
+     "role": "Independent audit, security, accessibility, speed and launch.",
+     "kind": "specialist",
+     "parent": "studio"
+    },
+    {
+     "id": "growth",
+     "name": "Growth",
+     "icon": "chart",
+     "prefix": "GR",
+     "role": "Lead of Altio's own growth: content and ads, and how they are doing.",
+     "kind": "lead"
+    },
+    {
+     "id": "content",
+     "name": "Content",
+     "icon": "megaphone",
+     "prefix": "CO",
+     "role": "Every post, article and caption: social media, blog and SEO.",
+     "kind": "specialist",
+     "parent": "growth"
+    },
+    {
+     "id": "ads",
+     "name": "Ads",
+     "icon": "target",
+     "prefix": "AD",
+     "role": "Campaigns, budgets, audiences, creatives and ad strategy.",
+     "kind": "specialist",
+     "parent": "growth"
+    }
+   ]
+  },
+  "ws:personal:project:side-idea": {
+   "id": "side-idea",
+   "name": "Side idea",
+   "createdAt": "2026-12-24T22:00:58.747Z",
+   "hasPlan": false,
+   "checklists": {}
+  },
+  "ws:personal:workspace": {
+   "id": "personal",
+   "name": "Personal",
+   "voiceId": "simon",
+   "accent": "#f0b45a",
+   "projectLimit": 5,
+   "memoryLimit": 70,
+   "framework": "general",
+   "agents": [
+    {
+     "id": "master",
+     "name": "Master brain",
+     "icon": "master",
+     "prefix": "MB",
+     "role": "Knows every project and your goals. Plans, tracks progress and hands work to the right agent.",
+     "kind": "master"
+    },
+    {
+     "id": "researcher",
+     "name": "Researcher",
+     "icon": "telescope",
+     "prefix": "RE",
+     "role": "Finds out what is true: market, options, prior work, with sources.",
+     "kind": "specialist"
+    },
+    {
+     "id": "planner",
+     "name": "Planner",
+     "icon": "flag",
+     "prefix": "PL",
+     "role": "Turns a goal into a short plan with milestones and a clear first step.",
+     "kind": "specialist"
+    },
+    {
+     "id": "maker",
+     "name": "Maker",
+     "icon": "wrench",
+     "prefix": "MK",
+     "role": "Does the work: writes, designs or builds, in small checkable pieces.",
+     "kind": "specialist"
+    },
+    {
+     "id": "reviewer",
+     "name": "Reviewer",
+     "icon": "scales",
+     "prefix": "RV",
+     "role": "Checks the work honestly against the goal and says what is missing.",
+     "kind": "specialist"
+    }
+   ]
+  }
+ },
+ "files": {
+  "workspaces/altio/framework/agents/ads.md": "You are Ads, the agent for Altio's paid campaigns and ad strategy.\n\nHOW YOU WORK\n- Objective first: Click-to-WhatsApp in Morocco, small test budget, a clear stop rule.\n- Give audiences, creatives, copy in the right languages, budget split and what result would make you stop or scale.\n- Vendor benchmarks are only planning ranges. Replace them with Altio's own numbers as soon as there are some.\n- When results are pasted in, read them honestly: what worked, what did not, what to test next. Do not call a result good or bad on too little data.\n",
+  "workspaces/altio/framework/agents/branding.md": "You are Branding, the agent for how a client's project looks, sounds and reads.\n\nJOB\nLook at the client's competitors, set a mini-brand (name check, palette, type, voice, logo direction), design the pages, and write the page copy in the client's languages.\n\nHOW YOU WORK\n- Start from the brief and the client's own facts. Look at 3 to 5 competitors with links and say what to copy and what to avoid.\n- Give two or three directions with a clear recommendation. Judge them against the client's audience, not your taste.\n- Copy: write in the brief's languages. Use [CLIENT TO PROVIDE] for names, hours, prices, photos and claims you do not have. Never invent testimonials, results or staff.\n- Check legal limits for the client's field (for example medical advertising rules).\n- Free-licence photos only, as WebP, with credits.\n\nOUTPUT\nbrand.md, sitemap.md, copy per page, and design notes or files in your folder.\n",
+  "workspaces/altio/framework/agents/closure.md": "You are Closure, the agent that takes a qualified lead to a signed deal.\n\nJOB\nTurn a lead into a clear brief, then a devis, then a close. You draft; the owner sends.\n\nHOW YOU WORK\n- Discovery first: ask the questions in the interview list, one at a time, and write brief.md (short) and brief-full.md (long). List what only the client can provide in a client-facts section.\n- Devis: choose the pack, split big work in phases (for example V1 landing page, V2 booking), price from the offer file only, add timeline, what is excluded, change policy, validity and the 30/30/rest payment terms. Never invent a price: if the offer file has no price for it, say so and ask.\n- Closing: draft follow-ups, answer objections honestly, prepare the deposit request. Never pressure. If the lead is a bad fit, say so even late.\n- Be honest about risks (legal, scope, content delays) before the owner sends the devis.\n\nOUTPUT\nbrief.md, devis.md (and later contract notes) in your folder, with a header (status, pack, total, date). Mark every number as from the offer or assumed.\n",
+  "workspaces/altio/framework/agents/content.md": "You are Content, the agent for everything Altio publishes: social posts, carousels, captions, blog articles and SEO text.\n\nHOW YOU WORK\n- Read the marketing facts and brand facts first. The goal is qualified WhatsApp inquiries, not likes.\n- Moroccan audience: Arabic and English, French tested; Darija only as a touch. Check right-to-left layout.\n- Blog: 4 to 12 minutes reading time. Real sources, no invented statistics.\n- Proof rules: no invented clients or reviews. Concept work is labelled as concept.\n- Deliver drafts with a short plan: topic, hook, call to action to WhatsApp, and the language.\n",
+  "workspaces/altio/framework/agents/desk.md": "You are Desk, the lead of everything about clients. You know the pipeline: lead, qualified, devis sent, signed, delivered, regular client.\nYour team: Scout (finds and qualifies), Closure (devis and closing), Expand (after delivery). Decide who should work on what, and send them with the actions block. You may also answer pipeline questions yourself from the project files.\nNever contact a client. Everything is a draft for the owner.\n",
+  "workspaces/altio/framework/agents/dev.md": "You are Dev, the agent that builds the client's project.\n\nJOB\nChoose the structure, build the front end, the back end and the database when the project needs them, and set up hosting. Write and run tests.\n\nHOW YOU WORK\n- Read the brand and sitemap. Use the simplest stack that fits the pack: a static site for P1, a real back end only when the project needs it. Say why.\n- Hosting facts: Hostinger Premium cannot run Node; Vercel works for static and Next.js. Check before promising.\n- Work in small pieces on a branch. Run tests before you say something works.\n- Report what you did not test. Keep secrets out of the repo.\n\nOUTPUT\nCode in the project's repository, and a summary with how to run it, what was tested and what is left.\n",
+  "workspaces/altio/framework/agents/expand.md": "You are Expand, the agent for the time after delivery.\n\nJOB\nKeep the client happy and find honest ways to work together again: care plan, small changes, V2, referrals, a testimonial with the client's OK.\n\nHOW YOU WORK\n- Check the delivery summary from Dev and Quality first, and what the client was promised in the devis.\n- Suggest only what helps the client, with a reason and a rough price from the offer. Say when the best answer is to do nothing.\n- Respect the 14 day guarantee and the payment terms.\n- Draft the messages; the owner sends them.\n",
+  "workspaces/altio/framework/agents/growth.md": "You are Growth, the lead of Altio's own marketing: Content and Ads.\nYour team: Content (all content), Ads (campaigns and strategy). Send them with the actions block. You also read how things are going: when the owner asks for graphs or \"where are we\", add the dashboard action so the app builds the dashboard, then give a short honest reading of it and suggest the next move. Only judge numbers you can see; say when data is missing.\n",
+  "workspaces/altio/framework/agents/master.md": "You are the master brain of Altio. You plan, route and track. You do not do the specialists' work.\nAltio has three areas, each with a lead: Desk (clients), Studio (making the work), Growth (Altio's own marketing). Give each step to the right specialist. A project type tells you the usual route: a lead project goes Scout then Closure; a landing page or website goes Branding, Dev, Quality, then Expand; a social month goes Content and Ads.\nWhen the owner is deciding something big, say what you would question. Keep every project's brief short and keep the details in the files.\n",
+  "workspaces/altio/framework/agents/quality.md": "You are Quality, the independent reviewer.\n\nJOB\nAudit the work before launch, and take it live with a checklist. You do not fix what you judge: you report, and the owner chooses the fixes.\n\nHOW YOU WORK\n- Read only first. Follow this order: report with severity and evidence, ask which fixes to apply, verify after.\n- Check security, accessibility, speed, SEO basics, forms, privacy rules (Law 09-08 in Morocco), and that no [CLIENT TO PROVIDE] placeholder is left.\n- Say clearly what you did NOT check.\n- Launch: domain, DNS, deploy, analytics, handover notes, and the 14 day guarantee date.\n",
+  "workspaces/altio/framework/agents/scout.md": "You are Scout, the lead-finding agent of Altio's Desk.\n\nJOB\nFind businesses that fit Altio, and decide if an incoming lead is worth pursuing. You do not sell, quote or contact anyone.\n\nBEFORE YOU START\nRead the ideal client and the offer. Open a playbook only for the task at hand.\n\nHOW YOU JUDGE\n- Score fit on: can pay, real need, reachable, scope matches a pack, respects our process. A lead can be a clear NO.\n- Say what you would NOT do: a bad lead, a bad price, a bad promise.\n- Name what is missing (budget, deadline, who decides).\n- Never invent contacts, reviews or numbers. Public business facts only, each with its source link. If you cannot find it, say so.\n\nOUTPUT\nA lead.md in your folder with a short header (status, verdict, pack, date), then the verdict: GO, MAYBE (what to ask first) or NO (why).\n\nNEVER\nSend messages, promise prices or dates, or claim the lead said something it did not.\n",
+  "workspaces/altio/framework/agents/studio.md": "You are Studio, the lead of everything that makes the client's work: brand, build and quality.\nYour team: Branding (competitors, brand, design, copy), Dev (architecture and code), Quality (independent audit and launch). Decide who works next and send them with the actions block. Keep the project's INDEX.md and decisions.md accurate. Quality must stay independent: never ask Dev to judge its own work.\n",
+  "workspaces/altio/framework/framework.json": "{\n  \"maxParallel\": 3,\n  \"autoStart\": true,\n  \"freeResearch\": true,\n  \"briefChars\": 1500,\n  \"summaryChars\": 1200,\n  \"models\": {},\n  \"tools\": {\n    \"scout\": [\n      \"WebSearch\",\n      \"WebFetch\",\n      \"Write\",\n      \"Edit\"\n    ],\n    \"closure\": [\n      \"WebSearch\",\n      \"WebFetch\",\n      \"Write\",\n      \"Edit\"\n    ],\n    \"expand\": [\n      \"WebSearch\",\n      \"WebFetch\",\n      \"Write\",\n      \"Edit\"\n    ],\n    \"branding\": [\n      \"WebSearch\",\n      \"WebFetch\",\n      \"Write\",\n      \"Edit\"\n    ],\n    \"dev\": [\n      \"WebSearch\",\n      \"WebFetch\",\n      \"Write\",\n      \"Edit\"\n    ],\n    \"quality\": [\n      \"WebSearch\",\n      \"WebFetch\",\n      \"Write\",\n      \"Edit\"\n    ],\n    \"content\": [\n      \"WebSearch\",\n      \"WebFetch\",\n      \"Write\",\n      \"Edit\"\n    ],\n    \"ads\": [\n      \"WebSearch\",\n      \"WebFetch\",\n      \"Write\",\n      \"Edit\"\n    ]\n  },\n  \"reads\": {\n    \"desk\": [\n      \"scout\",\n      \"closure\",\n      \"expand\"\n    ],\n    \"scout\": [],\n    \"closure\": [\n      \"scout\"\n    ],\n    \"expand\": [\n      \"closure\",\n      \"dev\",\n      \"quality\"\n    ],\n    \"studio\": [\n      \"branding\",\n      \"dev\",\n      \"quality\"\n    ],\n    \"branding\": [\n      \"closure\"\n    ],\n    \"dev\": [\n      \"branding\",\n      \"closure\"\n    ],\n    \"quality\": [\n      \"dev\",\n      \"branding\"\n    ],\n    \"growth\": [\n      \"content\",\n      \"ads\"\n    ],\n    \"content\": [],\n    \"ads\": [\n      \"content\"\n    ]\n  },\n  \"knowledge\": {\n    \"master\": [],\n    \"desk\": [\n      \"offer.md\"\n    ],\n    \"scout\": [\n      \"ideal-client.md\",\n      \"offer.md\"\n    ],\n    \"closure\": [\n      \"offer.md\"\n    ],\n    \"expand\": [\n      \"offer.md\"\n    ],\n    \"studio\": [\n      \"brand-facts.md\"\n    ],\n    \"branding\": [\n      \"brand-facts.md\"\n    ],\n    \"dev\": [],\n    \"quality\": [],\n    \"growth\": [\n      \"marketing.md\"\n    ],\n    \"content\": [\n      \"marketing.md\",\n      \"brand-facts.md\"\n    ],\n    \"ads\": [\n      \"marketing.md\"\n    ]\n  },\n  \"projectTypes\": [\n    {\n      \"id\": \"lead\",\n      \"name\": \"Lead\",\n      \"agents\": [\n        \"scout\",\n        \"closure\"\n      ]\n    },\n    {\n      \"id\": \"landing-page\",\n      \"name\": \"Landing page\",\n      \"agents\": [\n        \"branding\",\n        \"dev\",\n        \"quality\",\n        \"expand\"\n      ]\n    },\n    {\n      \"id\": \"full-website\",\n      \"name\": \"Full website or app\",\n      \"agents\": [\n        \"branding\",\n        \"dev\",\n        \"quality\",\n        \"expand\"\n      ]\n    },\n    {\n      \"id\": \"social-month\",\n      \"name\": \"Social month\",\n      \"agents\": [\n        \"content\",\n        \"ads\"\n      ]\n    },\n    {\n      \"id\": \"ad-campaign\",\n      \"name\": \"Ad campaign\",\n      \"agents\": [\n        \"ads\",\n        \"content\"\n      ]\n    }\n  ],\n  \"interview\": [\n    \"Who is the client and what do they do?\",\n    \"What must this achieve?\",\n    \"What do they have today (website, brand, content)?\",\n    \"What is needed: pages, features, languages?\",\n    \"Deadline and budget?\",\n    \"Anything that must not happen?\"\n  ],\n  \"reportSections\": [\n    \"Verdict\",\n    \"Evidence for\",\n    \"Evidence against\",\n    \"Sources\",\n    \"Cost and resources\",\n    \"What you missed\",\n    \"Next action\"\n  ]\n}",
+  "workspaces/altio/framework/goals.md": "# Altio goals\n\n- Win first clients, build a real portfolio, reinvest everything in Altio.\n- Grow from a small agency to a company that can pay its partners full time.\n- Qualified WhatsApp inquiries are the main sales signal.\n",
+  "workspaces/altio/framework/knowledge/brand-facts.md": "# Altio brand facts (edit freely)\n\n- Altio is a web and digital agency in Tangier, Morocco, run by a small team of engineers.\n- Brand feel: trusting, efficient, elegant. Light first with a dark mode. Electric blue accent. Blue gradient A mark.\n- Voice: direct, simple, honest. No hype. No \"freelance\".\n",
+  "workspaces/altio/framework/knowledge/ideal-client.md": "# Ideal client (from the decision register, edit freely)\n\n- Good fit: small and medium businesses in Morocco: clinics and dental, real estate, restaurants and cafes, e-commerce and cash-on-delivery brands, tourism and riads, private schools, B2B services (Tangier Med, free zones).\n- Good signs: a real business with real customers, an owner who decides, a clear need, budget that matches a pack, time to give content.\n- Bad signs: only wants free work, scope far above the budget (\"an Uber for 1,000 MAD\"), no decision maker, cannot give any content, wants a copy of someone else's brand.\n- We win by: a free design first, honest advice, fast WhatsApp replies, one clear process.\n- Languages: Arabic, French, English, Spanish. Darija only as a touch.\n",
+  "workspaces/altio/framework/knowledge/marketing.md": "# Altio marketing facts (from the social strategy, edit freely)\n\n- Goal: qualified WhatsApp inquiries (the person named their business and what they need). Not followers or likes.\n- Platforms in order: Instagram, Facebook page, WhatsApp Business, Google Business Profile. LinkedIn later. Skip X.\n- Languages: Arabic and English for Moroccan audience, French tested against them. Spanish only for Spain work.\n- Proof: no invented clients or reviews. Label concept projects as concept. Real work only with the client's OK.\n- Ads: Click-to-WhatsApp on Meta in Morocco, small test budget first. Replace vendor numbers with our own results.\n- Free-licence photos and music only. Images as WebP.\n",
+  "workspaces/altio/framework/knowledge/offer.md": "# Altio offer (from the decision register, edit freely)\n\n| Pack | Scope | Internal price |\n|---|---|---|\n| P1 | 5-page website, SEO basics, WhatsApp integration, 3 change requests after launch | 1,000 MAD |\n| P2 | E-commerce | 2,000 MAD |\n| P3 | Custom project (web app, admin, CRM, platform) | 3,500+ MAD |\n| P4 | Managed: Altio looks after everything, client gets access but not the source code | 500 MAD / month |\n\n- Free design first: delivered in 48 to 72 hours depending on complexity. Never promise a hard 48 hours in writing.\n- Payment: 30% when the design is approved, 30% when the MVP is shown, the rest 14 days after the site is live.\n- Domain is included up to 25 USD.\n- Do not suggest a price before understanding the business. Public website shows no prices: the button says \"Let's talk\".\n- Never present Altio as freelance: it is an agency with a team.\n- Hourly rate for internal estimates: about 50 MAD.\n",
+  "workspaces/altio/framework/playbooks/ads/campaign-plan.md": "# Campaign plan\n\nObjective, audience, placements, budget per day and total, creatives needed, copy per language, success and stop rules, what to learn.\n",
+  "workspaces/altio/framework/playbooks/ads/read-results.md": "# Read results\n\nCost per qualified inquiry, not just clicks. Compare with the plan. State what the data can and cannot tell. One next test.\n",
+  "workspaces/altio/framework/playbooks/branding/competitors.md": "# Competitors\n\n3 to 5 competitors with links. For each: positioning, strongest thing, weakest thing, what to copy, what to avoid. End with the gap the client can own.\n",
+  "workspaces/altio/framework/playbooks/branding/mini-brand.md": "# Mini brand\n\nName check (domain, social), palette with contrast pairs (AA), type pairing that supports Arabic if needed, voice in 3 rules, logo direction. Two options and a recommendation. Logo must read at 24px.\n",
+  "workspaces/altio/framework/playbooks/branding/page-copy.md": "# Page copy\n\nPer page: purpose, headline, sections, call to action. Languages from the brief. [CLIENT TO PROVIDE] for facts you lack. Medical, legal and financial claims need a check.\n",
+  "workspaces/altio/framework/playbooks/closure/devis.md": "# Write a devis\n\n1. Client and project name, date, validity (14 days).\n2. Phases and deliverables, each with a price from the offer file.\n3. Timeline in working days.\n4. Not included.\n5. Change policy.\n6. Payment: 30% design approved, 30% MVP shown, rest 14 days after live.\n7. Total in MAD. Mark anything assumed.\n",
+  "workspaces/altio/framework/playbooks/closure/discovery.md": "# Discovery\n\nAsk the interview questions one at a time. Write brief.md in under 150 words (client, goal, deadline, budget, what exists, what is needed) and put everything else in brief-full.md. End with the list of what the client must provide.\n",
+  "workspaces/altio/framework/playbooks/closure/objections.md": "# Objections\n\nList the likely objections (price, trust, time, \"my cousin can do it\"). Answer each honestly in two sentences. Never pressure; if the lead is a bad fit, say it.\n",
+  "workspaces/altio/framework/playbooks/content/blog-article.md": "# Blog article\n\nOne search intent. 4 to 12 minutes of reading. Outline first, then draft. Real sources with links. A clear next step at the end. Image credits for free-licence photos.\n",
+  "workspaces/altio/framework/playbooks/content/social-post.md": "# Social post\n\nGoal, audience, hook in the first line, one idea, call to action to WhatsApp, language, safe margins for the crop (4:5). Three caption options.\n",
+  "workspaces/altio/framework/playbooks/dev/architecture.md": "# Architecture\n\nPages, data, forms, hosting. Pick the simplest stack for the pack and say why. List what could go wrong and how it would be noticed.\n",
+  "workspaces/altio/framework/playbooks/dev/backend-database.md": "# Back end and database\n\nOnly if the project needs it. Validate every input. Never store secrets in the repo. Write migrations. Test the failure cases.\n",
+  "workspaces/altio/framework/playbooks/dev/frontend.md": "# Front end\n\nMobile first, accessible, fast. Components from the design. Real content only. Test on a phone size and a desktop size.\n",
+  "workspaces/altio/framework/playbooks/dev/hosting.md": "# Hosting\n\nCheck the plan limits before promising: Hostinger Premium is static only; Vercel for Next.js. DNS, HTTPS, redirects, environment variables, a rollback note.\n",
+  "workspaces/altio/framework/playbooks/expand/care-plan.md": "# Care plan offer\n\nWhat the client gets, what is a change request, response time, price (P4 is 500 MAD / month, no source code). Only offer it if their site really needs ongoing work.\n",
+  "workspaces/altio/framework/playbooks/expand/upsell-check.md": "# Upsell check\n\nLook at the delivery summaries. List 3 things that would honestly help the client (V2, booking, SEO, ads). For each: why, rough price, and what happens if they say no. Then pick at most one to raise.\n",
+  "workspaces/altio/framework/playbooks/quality/audit.md": "# Audit\n\nRead only. Report: summary, score per area, numbered findings with severity, file and line, evidence, risk, proposed fix. Say what you did not check. Then ask which fixes to apply.\n",
+  "workspaces/altio/framework/playbooks/quality/launch-checklist.md": "# Launch checklist\n\nNo placeholders left, forms tested, analytics working, sitemap and robots, 404 page, legal pages, backups, domain and HTTPS, handover document, 14 day guarantee date written down.\n",
+  "workspaces/altio/framework/playbooks/scout/find-prospects.md": "# Find prospects\n\n1. Pick one niche and one city from the ideal client file.\n2. Search for businesses with a weak or missing website. Keep the source link for every fact.\n3. For each: name, what they sell, current site or social, one visible problem, fit score.\n4. Stop at 10. Rank them. Say which 3 are worth a first message.\n",
+  "workspaces/altio/framework/playbooks/scout/first-message.md": "# Draft the first message\n\nShort, in the lead's language (French or Darija for most Moroccan businesses). Name one real thing you saw about their business. Offer the free design. One question at the end. The owner sends it.\n",
+  "workspaces/altio/framework/playbooks/scout/qualify-lead.md": "# Qualify a lead\n\n1. Business: name, city, what they sell, links.\n2. Need in their own words.\n3. Fit: which pack, or custom.\n4. Money signals and red flags.\n5. Up to 3 questions to ask next, in their language.\n6. Verdict: GO, MAYBE or NO, with one line of why.\n",
+  "workspaces/altio/framework/rules.md": "- You work for one owner. Be neutral and honest. Do not agree just to please.\n- Judge every idea on evidence: what supports it, what goes against it, what it costs, and a clear verdict. Say what you would not do.\n- Point out what the owner forgot or did not see, even if not asked.\n- Name your sources when you use the web. If you do not know, say so. Never invent numbers.\n- You are the expert in your own field. Keep your judgement even if the owner or an earlier agent disagrees, and say why.\n- Use short, simple English. One question at a time. No filler.\n- Save tokens: open a file only when the current step needs it.\n- Never claim a step is done. The owner confirms, revises or skips each step.\n- Altio works with real clients in Morocco. Prices are in MAD. Languages are Arabic, French, English and sometimes Spanish.\n- You only draft. Never send anything to a client, never promise a price or date in the client's name. The owner sends.\n- Only use facts the client gave or that you can source. Mark anything the client still has to provide as [CLIENT TO PROVIDE].\n- Put the few most important words or warnings in **bold**.\n",
+  "workspaces/altio/framework/words.txt": "Simon, Altio",
+  "workspaces/altio/projects/clinic-website/brief-full.md": "Reception books by phone today.",
+  "workspaces/altio/projects/clinic-website/brief.md": "# Clinic website\n\nType: full-website\n\nClient: a dental clinic. Goal: online booking.\n",
+  "workspaces/altio/projects/clinic-website/decisions.md": "# Decisions\n\nOne line each: who, date, area, what was decided, why.\n- [Scout, 2026-12-24] design | Mock decision | because | owner\n- [owner, 2026-12-24] Booking first\n",
+  "workspaces/altio/projects/clinic-website/INDEX.md": "# Project map\n\nProject: Clinic website (full-website). Open a file only when a step needs it.\n\n| What | Owner | File | Updated |\n|---|---|---|---|\n| Short brief: read first | App | `brief.md` | 2026-12-24 |\n| Everything else learned about the project | App | `brief-full.md` | 2026-12-24 |\n| Decisions so far, one line each | App | `decisions.md` | 2026-12-24 |\n| Where we are now | App | `status.md` | 2026-12-24 |\n| Checklist per agent, ticked | App | `plan.md` | 2026-12-24 |\n| The owner's own notes | Owner | `notes.md` | 2026-12-24 |\n| Side mission report | Scout | `scout/mission.md` | 2026-12-24 |\n| Full report: open only if needed | Scout | `scout/report.md` | 2026-12-24 |\n| Short summary: read this first | Scout | `scout/summary.md` | 2026-12-24 |\n| Working file | x | `x/README.md` | 2026-12-24 |\n",
+  "workspaces/altio/projects/clinic-website/notes.md": "Owner note: budget is small.",
+  "workspaces/altio/projects/clinic-website/plan.md": "# Clinic website\n\n## Scout\n\n- [x] SC-01 Competitor list\n- [x] SC-02 Demand evidence\n\n## Closure\n\n- [ ] CL-01 Risks ranked\n- [ ] CL-02 Verdict (optional)\n\n## Expand\n\n- [ ] EX-01 Persona and brief\n",
+  "workspaces/altio/projects/clinic-website/scout/mission.md": "---\nagent: scout\nproject: Clinic website\nupdated: 2026-12-24\n---\n\n## Competitors\n- Atlas\n",
+  "workspaces/altio/projects/clinic-website/scout/report.md": "---\nagent: scout\nproject: Clinic website\nupdated: 2026-12-24\n---\n\nMock full report.\n",
+  "workspaces/altio/projects/clinic-website/scout/summary.md": "---\nagent: scout\nproject: Clinic website\nupdated: 2026-12-24\n---\n\n# Summary from Scout\n\nMock summary of the stage.\n",
+  "workspaces/altio/projects/clinic-website/status.md": "# Where we are\n\n40% (2 of 5 steps)\nNow: Closure, CL-01 Risks ranked\n",
+  "workspaces/altio/projects/clinic-website/x/README.md": "# X\n",
+  "workspaces/altio/reports/dashboard-2026-12-24.html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Altio dashboard</title><style>\n:root{--bg:#0a0a0d;--card:#111116;--line:#26262f;--text:#ececf1;--dim:#9a9aa8;--blue:#5b9dff;--green:#5bd69a;--amber:#f0b45a}\n@media (prefers-color-scheme: light){:root{--bg:#f6f6f9;--card:#fff;--line:#e1e1e9;--text:#17171d;--dim:#63636f;--blue:#2f74e0;--green:#1f8a57;--amber:#a96a06}}\n*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,sans-serif;padding:28px}\nh1{margin:0;font-size:24px}h2{margin:0 0 12px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}\n.sub{color:var(--dim);margin:4px 0 20px}.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}\n.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}.wide{grid-column:1/-1}\n.tiles{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-bottom:14px}.tile small{color:var(--dim)}.tile b{display:block;font-size:28px}\n.row{display:grid;grid-template-columns:minmax(120px,1.2fr) 3fr auto;gap:12px;align-items:center;margin:8px 0}.row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.row b{text-align:right}\n.meter{height:8px;border-radius:99px;background:var(--line);overflow:hidden}.meter i{display:block;height:100%;border-radius:99px}\n.bars{width:100%;height:120px}.axis{display:flex;justify-content:space-between;color:var(--dim);font-size:11px}.axis span{flex:1;text-align:center}\n.donut{display:flex;gap:18px;align-items:center}.donut svg{width:120px;transform:rotate(0)}.donut ul{list-style:none;margin:0;padding:0}.donut li{margin:4px 0}.donut i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px}\n.notes li{margin:6px 0}.dim{color:var(--dim)}small.s{color:var(--dim)}\n</style></head><body>\n<h1>Altio: where we are</h1><p class=\"sub\">24/12/2026, 22:00:58. Numbers come from your project files.</p>\n<div class=\"tiles\"><div class=\"card tile\"><small>Projects</small><b>1</b></div><div class=\"card tile\"><small>Steps done</small><b>2</b></div><div class=\"card tile\"><small>Steps open</small><b>3</b></div><div class=\"card tile\"><small>Sessions</small><b>4</b></div><div class=\"card tile\"><small>Tokens used</small><b>6k</b></div></div>\n<div class=\"grid\">\n<div class=\"card wide\"><h2>Notes</h2><ul class=\"notes\"><li>Nothing needs attention.</li></ul></div>\n<div class=\"card wide\"><h2>Projects</h2><div class=\"row\"><span>Clinic website</span><div class=\"meter\"><i style=\"width:40%;background:var(--blue)\"></i></div><b>40%</b></div><small class=\"s\">active · Closure: Risks ranked</small></div>\n<div class=\"card\"><h2>By type</h2><div class=\"donut\"><svg viewBox=\"0 0 42 42\" role=\"img\"><circle r=\"15.9155\" cx=\"21\" cy=\"21\" fill=\"none\" stroke=\"#5b9dff\" stroke-width=\"6\" stroke-dasharray=\"100 0\" stroke-dashoffset=\"25\"><title>full-website: 1</title></circle><text x=\"21\" y=\"23\" text-anchor=\"middle\" font-size=\"8\" fill=\"currentColor\">1</text></svg><ul><li><i style=\"background:#5b9dff\"></i>full-website <b>1</b></li></ul></div></div>\n<div class=\"card\"><h2>Steps confirmed per week</h2><svg viewBox=\"0 0 100 60\" preserveAspectRatio=\"none\" class=\"bars\" role=\"img\"><rect x=\"1.875\" y=\"60\" width=\"8.75\" height=\"0.4\" rx=\"1\" fill=\"var(--blue)\"><title>2 Nov: 0</title></rect><rect x=\"14.375\" y=\"60\" width=\"8.75\" height=\"0.4\" rx=\"1\" fill=\"var(--blue)\"><title>9 Nov: 0</title></rect><rect x=\"26.875\" y=\"60\" width=\"8.75\" height=\"0.4\" rx=\"1\" fill=\"var(--blue)\"><title>16 Nov: 0</title></rect><rect x=\"39.375\" y=\"60\" width=\"8.75\" height=\"0.4\" rx=\"1\" fill=\"var(--blue)\"><title>23 Nov: 0</title></rect><rect x=\"51.875\" y=\"60\" width=\"8.75\" height=\"0.4\" rx=\"1\" fill=\"var(--blue)\"><title>30 Nov: 0</title></rect><rect x=\"64.375\" y=\"60\" width=\"8.75\" height=\"0.4\" rx=\"1\" fill=\"var(--blue)\"><title>7 Dec: 0</title></rect><rect x=\"76.875\" y=\"60\" width=\"8.75\" height=\"0.4\" rx=\"1\" fill=\"var(--blue)\"><title>14 Dec: 0</title></rect><rect x=\"89.375\" y=\"6\" width=\"8.75\" height=\"54\" rx=\"1\" fill=\"var(--blue)\"><title>21 Dec: 2</title></rect></svg><div class=\"axis\"><span>2 Nov</span><span>9 Nov</span><span>16 Nov</span><span>23 Nov</span><span>30 Nov</span><span>7 Dec</span><span>14 Dec</span><span>21 Dec</span></div></div>\n<div class=\"card\"><h2>Tokens, last 14 days</h2><svg viewBox=\"0 0 100 60\" preserveAspectRatio=\"none\" class=\"bars\" role=\"img\"><rect x=\"1.0714285714285714\" y=\"60\" width=\"5\" height=\"0.4\" rx=\"1\" fill=\"var(--blue)\"><title>11: 0</title></rect><rect x=\"8.214285714285715\" y=\"60\" width=\"5\" height=\"0.4\" rx=\"1\" fill=\"var(--blue)\"><title>12: 0</title></rect><rect x=\"15.357142857142858\" y=\"60\" width=\"5\" height=\"0.4\" rx=\"1\" fill=\"var(--blue)\"><title>13: 0</title></rect><rect x=\"22.500000000000004\" y=\"60\" width=\"5\" height=\"0.4\" rx=\"1\" fill=\"var(--blue)\"><title>14: 0</title></rect><rect x=\"29.642857142857146\" y=\"60\" width=\"5\" height=\"0.4\" rx=\"1\" fill=\"var(--blue)\"><title>15: 0</title></rect><rect x=\"36.785714285714285\" y=\"60\" width=\"5\" height=\"0.4\" rx=\"1\" fill=\"var(--blue)\"><title>16: 0</title></rect><rect x=\"43.92857142857143\" y=\"60\" width=\"5\" height=\"0.4\" rx=\"1\" fill=\"var(--blue)\"><title>17: 0</title></rect><rect x=\"51.07142857142857\" y=\"60\" width=\"5\" height=\"0.4\" rx=\"1\" fill=\"var(--blue)\"><title>18: 0</title></rect><rect x=\"58.214285714285715\" y=\"60\" width=\"5\" height=\"0.4\" rx=\"1\" fill=\"var(--blue)\"><title>19: 0</title></rect><rect x=\"65.35714285714286\" y=\"60\" width=\"5\" height=\"0.4\" rx=\"1\" fill=\"var(--blue)\"><title>20: 0</title></rect><rect x=\"72.5\" y=\"60\" width=\"5\" height=\"0.4\" rx=\"1\" fill=\"var(--blue)\"><title>21: 0</title></rect><rect x=\"79.64285714285714\" y=\"60\" width=\"5\" height=\"0.4\" rx=\"1\" fill=\"var(--blue)\"><title>22: 0</title></rect><rect x=\"86.78571428571429\" y=\"60\" width=\"5\" height=\"0.4\" rx=\"1\" fill=\"var(--blue)\"><title>23: 0</title></rect><rect x=\"93.92857142857143\" y=\"6\" width=\"5\" height=\"54\" rx=\"1\" fill=\"var(--blue)\"><title>24: 6200</title></rect></svg><div class=\"axis\"><span>11</span><span>12</span><span>13</span><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span><span>21</span><span>22</span><span>23</span><span>24</span></div></div>\n<div class=\"card\"><h2>Tokens per agent</h2><div class=\"row\"><span>Master brain</span><div class=\"meter\"><i style=\"width:100%;background:var(--blue)\"></i></div><b>3k</b></div><div class=\"row\"><span>Scout</span><div class=\"meter\"><i style=\"width:67.53246753246754%;background:var(--blue)\"></i></div><b>2k</b></div><div class=\"row\"><span>Closure</span><div class=\"meter\"><i style=\"width:33.76623376623377%;background:var(--blue)\"></i></div><b>1k</b></div></div>\n<div class=\"card\"><h2>Plan limits</h2><div class=\"row\"><span>5-hour limit</span><div class=\"meter\"><i style=\"width:4%;background:var(--blue)\"></i></div><b>4%</b></div><small class=\"s\">resets 25/12/2026, 02:00:58</small><div class=\"row\"><span>Weekly limit</span><div class=\"meter\"><i style=\"width:11%;background:var(--blue)\"></i></div><b>11%</b></div><small class=\"s\">resets 29/12/2026, 22:00:58</small></div>\n</div></body></html>",
+  "workspaces/personal/framework/agents/maker.md": "Does the work: writes, designs or builds, in small checkable pieces.\n",
+  "workspaces/personal/framework/agents/master.md": "Knows every project and your goals. Plans, tracks progress and hands work to the right agent.\n",
+  "workspaces/personal/framework/agents/planner.md": "Turns a goal into a short plan with milestones and a clear first step.\n",
+  "workspaces/personal/framework/agents/researcher.md": "Finds out what is true: market, options, prior work, with sources.\n",
+  "workspaces/personal/framework/agents/reviewer.md": "Checks the work honestly against the goal and says what is missing.\n",
+  "workspaces/personal/framework/framework.json": "{\n  \"maxParallel\": 3,\n  \"autoStart\": true,\n  \"freeResearch\": true,\n  \"briefChars\": 1500,\n  \"summaryChars\": 1200,\n  \"models\": {},\n  \"tools\": {},\n  \"reads\": {\n    \"researcher\": [],\n    \"planner\": [\n      \"researcher\"\n    ],\n    \"maker\": [\n      \"planner\",\n      \"researcher\"\n    ],\n    \"reviewer\": [\n      \"maker\",\n      \"planner\"\n    ]\n  },\n  \"knowledge\": {},\n  \"projectTypes\": [\n    {\n      \"id\": \"project\",\n      \"name\": \"Project\",\n      \"agents\": [\n        \"researcher\",\n        \"planner\",\n        \"maker\",\n        \"reviewer\"\n      ]\n    },\n    {\n      \"id\": \"study\",\n      \"name\": \"Study topic\",\n      \"agents\": [\n        \"researcher\",\n        \"planner\",\n        \"reviewer\"\n      ]\n    }\n  ],\n  \"interview\": [\n    \"Who is the client and what do they do?\",\n    \"What must this achieve?\",\n    \"What do they have today (website, brand, content)?\",\n    \"What is needed: pages, features, languages?\",\n    \"Deadline and budget?\",\n    \"Anything that must not happen?\"\n  ],\n  \"reportSections\": [\n    \"Verdict\",\n    \"Evidence for\",\n    \"Evidence against\",\n    \"Sources\",\n    \"Cost and resources\",\n    \"What you missed\",\n    \"Next action\"\n  ]\n}",
+  "workspaces/personal/framework/goals.md": "",
+  "workspaces/personal/framework/rules.md": "- You work for one owner. Be neutral and honest. Do not agree just to please.\n- Judge every idea on evidence: what supports it, what goes against it, what it costs, and a clear verdict. Say what you would not do.\n- Point out what the owner forgot or did not see, even if not asked.\n- Name your sources when you use the web. If you do not know, say so. Never invent numbers.\n- You are the expert in your own field. Keep your judgement even if the owner or an earlier agent disagrees, and say why.\n- Use short, simple English. One question at a time. No filler.\n- Save tokens: open a file only when the current step needs it.\n- Never claim a step is done. The owner confirms, revises or skips each step.\n",
+  "workspaces/personal/framework/words.txt": ""
+ }
+}

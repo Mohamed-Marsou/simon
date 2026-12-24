@@ -1,9 +1,10 @@
 // Local accounts. Each account has its own random data key. The key is stored only wrapped:
 // once by the password and once by a recovery key shown a single time. No password, no data.
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync } from 'node:fs'
 import { join } from 'node:path'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { keyFromSecret, openValue, randomKey, sealValue } from './crypto'
+import { openDb, type Db } from './db'
 
 interface Account { id: string; name: string; salt: string; byPassword: string; recoverySalt: string; byRecovery: string }
 
@@ -19,11 +20,44 @@ const normaliseRecovery = (s: string): string => s.toUpperCase().replace(/[^A-Z0
 
 export class Accounts {
   private fails = new Map<string, { count: number; until: number }>()
-  constructor(private root: string) { mkdirSync(root, { recursive: true }) }
+  private db: Db
 
-  private get file(): string { return join(this.root, 'accounts.json') }
-  private all(): Account[] { return existsSync(this.file) ? (JSON.parse(readFileSync(this.file, 'utf8')) as Account[]) : [] }
-  private save(list: Account[]): void { writeFileSync(`${this.file}.tmp`, JSON.stringify(list, null, 2), 'utf8'); renameSync(`${this.file}.tmp`, this.file) }
+  // app.db has to be readable before anyone logs in, so it is not encrypted as a whole. It holds names and wrapped keys only.
+  constructor(private root: string) {
+    mkdirSync(root, { recursive: true })
+    this.db = openDb(join(root, 'app.db'))
+    this.db.exec(`
+      create table if not exists accounts (id text primary key, name text not null, salt text not null, by_password text not null,
+        recovery_salt text not null, by_recovery text not null);
+      create table if not exists sign_ins (id text primary key, account_id text not null, created_at text not null, expires_at text not null);
+    `)
+    this.importOldFile()
+  }
+
+  close(): void { this.db.close() }
+
+  private all(): Account[] {
+    return this.db.prepare('select id, name, salt, by_password as byPassword, recovery_salt as recoverySalt, by_recovery as byRecovery from accounts order by rowid').all() as Account[]
+  }
+
+  private write(a: Account): void {
+    this.db.prepare(`insert into accounts values (@id, @name, @salt, @byPassword, @recoverySalt, @byRecovery)
+      on conflict(id) do update set name = @name, salt = @salt, by_password = @byPassword, recovery_salt = @recoverySalt, by_recovery = @byRecovery`).run(a)
+  }
+
+  // Accounts from before the database: copied in once, checked, then the old file is kept as a backup.
+  private importOldFile(): void {
+    const old = join(this.root, 'accounts.json')
+    if (!existsSync(old) || this.all().length) return
+    const list = JSON.parse(readFileSync(old, 'utf8')) as Account[]
+    this.db.transaction(() => {
+      list.forEach((a) => this.write(a))
+      const got = this.all()
+      if (got.length !== list.length || got.some((a, i) => a.byPassword !== list[i].byPassword || a.byRecovery !== list[i].byRecovery)) throw new Error('MIGRATION_FAILED')
+    })()
+    // The old file must not stay in use: it would keep opening the data with an old password.
+    renameSync(old, join(this.root, 'accounts.before-database.json'))
+  }
 
   list(): AccountInfo[] { return this.all().map(({ id, name }) => ({ id, name })) }
   userDir(id: string): string { return join(this.root, 'users', id) }
@@ -41,7 +75,7 @@ export class Accounts {
       salt: salt.toString('base64'), byPassword: sealValue(keyFromSecret(password, salt), key.toString('base64')).toString('base64'),
       recoverySalt: recoverySalt.toString('base64'), byRecovery: sealValue(keyFromSecret(normaliseRecovery(recoveryKey), recoverySalt), key.toString('base64')).toString('base64')
     }
-    this.save([...list, account])
+    this.write(account)
     mkdirSync(this.userDir(account.id), { recursive: true })
     return { id: account.id, recoveryKey, key }
   }
@@ -97,14 +131,14 @@ export class Accounts {
     const key = this.unlock(id, password), a = this.find(id)
     const recoveryKey = newRecoveryKey(), recoverySalt = randomBytes(16)
     const next: Account = { ...a, recoverySalt: recoverySalt.toString('base64'), byRecovery: sealValue(keyFromSecret(normaliseRecovery(recoveryKey), recoverySalt), key.toString('base64')).toString('base64') }
-    this.save(this.all().map((x) => (x.id === id ? next : x)))
+    this.write(next)
     return recoveryKey
   }
 
   private rewrap(a: Account, key: Buffer, password: string): void {
     const salt = randomBytes(16)
     const next = { ...a, salt: salt.toString('base64'), byPassword: sealValue(keyFromSecret(password, salt), key.toString('base64')).toString('base64') }
-    this.save(this.all().map((x) => (x.id === a.id ? next : x)))
+    this.write(next)
     this.fails.delete(a.id)
   }
 }

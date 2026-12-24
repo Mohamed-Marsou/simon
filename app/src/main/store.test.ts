@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { mkdtempSync, existsSync, readFileSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DataStore, slugify } from './store'
 
 import { PIPELINE_PACK } from '../shared/templates'
-const mk = (dir: string): DataStore => new DataStore(dir, undefined, undefined, PIPELINE_PACK)
+const mk = (dir: string): DataStore => new DataStore(dir, undefined, undefined, PIPELINE_PACK) // a plain database in the folder
 let store: DataStore
 beforeEach(() => { store = mk(mkdtempSync(join(tmpdir(), 'simon-store-'))) })
 
@@ -24,8 +24,8 @@ describe('DataStore', () => {
     const p = store.createProject('Draft')
     const next = store.applyPlan(p.id, { projectName: 'Clinic website', summary: 'A booking site.', checklists: { skeptic: [{ title: 'Risks ranked', required: true }, { title: 'Verdict', required: false }] } })
     expect(next.hasPlan).toBe(true); expect(next.checklists.skeptic.map((s) => s.id)).toEqual(['SK-01', 'SK-02'])
-    expect(existsSync(join(store.projectDir(p.id), 'plan.md'))).toBe(true)
-    expect(readFileSync(join(store.projectDir(p.id), 'plan.md'), 'utf8')).toContain('- [ ] SK-02 Verdict (optional)')
+    expect(store.listDocs(p.id)).toContain('plan.md')
+    expect(store.readDoc(p.id, 'plan.md')).toContain('- [ ] SK-02 Verdict (optional)')
   })
   it('stores sessions and messages, newest first', async () => {
     const s1 = store.createSession('scout', null, 'one'); await new Promise((r) => setTimeout(r, 5))

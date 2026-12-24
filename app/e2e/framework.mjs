@@ -16,7 +16,7 @@ await page.getByLabel('New playbook name').fill('cold list'); await page.getByRo
 await page.getByRole('button', { name: 'Save changes' }).click()
 await page.waitForSelector('text=Saved.')
 await check(true, 'agent settings: name, icon, instructions and a new playbook are saved')
-await check((await page.locator('code').allInnerTexts()).some((t) => t.includes('agents\\scout.md')), 'the screen shows where the instructions are saved')
+await check((await page.locator('code').allInnerTexts()).some((t) => t.includes('agents/scout.md')), 'the screen shows where the instructions are saved')
 await app.close()
 ;({ app, page, check, say } = await start(data, ''))
 await page.getByRole('button', { name: 'Hunter', exact: true }).first().waitFor()
