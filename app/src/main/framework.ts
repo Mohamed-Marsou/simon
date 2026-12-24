@@ -3,6 +3,7 @@
 import { DEFAULT_RULES, FrameworkSchema, type Framework, type FrameworkPack } from '../shared/frameworkSchema'
 import type { AgentDef, Workspace } from '../shared/schema'
 import type { Db } from './db'
+import { parseSkill, skillSummary } from '../shared/skills'
 
 export { FrameworkSchema, DEFAULT_RULES }
 export type { Framework }
@@ -72,7 +73,7 @@ export function loadFramework(db: Db, wsId: string, agents: AgentDef[]): LoadedF
   const instructions = (id: string): string => files.read(`agents/${id}.md`)
   const playbooks = (id: string): Playbook[] => files.list(`playbooks/${id}`).map((f) => {
     const text = files.read(`playbooks/${id}/${f}`)
-    return { name: f.slice(0, -3), path: `playbooks/${id}/${f}`, text, summary: (text.split('\n').find((l) => l.trim() && !l.startsWith('#')) ?? '').slice(0, 100) }
+    return { name: f.slice(0, -3), path: `playbooks/${id}/${f}`, text, summary: skillSummary(parseSkill(text, f.slice(0, -3))) }
   })
   const knowledgeFiles = (): { name: string; text: string }[] => files.list('knowledge').map((name) => ({ name, text: files.read(`knowledge/${name}`) }))
   const config = FrameworkSchema.parse(JSON.parse(files.get('framework.json')!))
@@ -85,6 +86,18 @@ export function loadFramework(db: Db, wsId: string, agents: AgentDef[]): LoadedF
       const t = files.read(`knowledge/${n}`)
       return t.length > cap ? `${t.slice(0, cap)}… (more in knowledge/${n})` : t
     }).filter(Boolean).join('\n\n')
+  }
+}
+
+// Early versions shipped ready-made skills with Altio. Agents now start with none, so the untouched ones
+// are taken out. A skill the owner changed is kept.
+export function removeShippedSkills(db: Db, wsId: string, shipped: FrameworkPack['playbooks']): void {
+  const files = agentFiles(db, wsId)
+  for (const [agentId, list] of Object.entries(shipped)) {
+    for (const p of list) {
+      const path = `playbooks/${agentId}/${fileSlug(p.name)}.md`
+      if (files.get(path)?.trim() === p.text.trim()) files.remove(path)
+    }
   }
 }
 

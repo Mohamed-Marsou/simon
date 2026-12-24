@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { DOC_TOOLS, type DocTools } from './docs'
+import { skillLabel } from '../shared/skills'
 
 export type EngineEvent =
   | { type: 'text'; text: string } // streamed piece of the answer
@@ -36,7 +37,10 @@ export function describeTool(tool: string, input: Record<string, unknown>): stri
   const pick = (k: string): string => (typeof input[k] === 'string' ? (input[k] as string) : '')
   switch (tool) {
     case DOC_TOOLS.list: return 'Listed documents'
-    case DOC_TOOLS.read: return `Read ${pick('path')}`
+    case DOC_TOOLS.read: {
+      const skill = /^playbooks\/[^/]+\/(.+)\.md$/.exec(pick('path'))?.[1]
+      return skill ? `Opened skill: ${skillLabel(skill)}` : `Read ${pick('path')}`
+    }
     case DOC_TOOLS.write: return `Wrote ${pick('path')}`
     case DOC_TOOLS.search: return `Searched documents: ${pick('query')}`
     case 'WebSearch': return `Searched the web: ${pick('query')}`
@@ -167,6 +171,9 @@ export class MockEngine implements Engine {
       try { return fn() } catch (err) { return (err as Error).message }
     }
     if (a.docs && p.includes('save a document')) await use(DOC_TOOLS.write, { path: 'research.md' }, () => a.docs!.write('research.md', '# Research\nClinics book by phone.\n'))
+    const book = /playbooks\/\S+\.md/.exec(a.systemPrompt)?.[0]
+    if (a.docs && book && p.includes('use a skill')) await use(DOC_TOOLS.read, { path: book }, () => a.docs!.read(book))
+    if (p.includes('which skill is chosen')) { await emit(`Chosen: ${/SKILL IN USE: (.+)/.exec(a.systemPrompt)?.[1] ?? 'none'}`); a.onEvent({ type: 'usage', input: 900, output: 10, context: 900 }); return }
     const find = /find documents (.+)/i.exec(a.prompt)
     if (a.docs && find) { await emit(await use(DOC_TOOLS.search, { query: find[1] }, () => a.docs!.search(find[1]))); a.onEvent({ type: 'usage', input: 900, output: 30, context: 900 }); return }
     if (p.includes('search')) {

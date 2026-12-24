@@ -2,7 +2,7 @@ import { app, BrowserWindow, ipcMain, session, shell, dialog, Tray, Menu, native
 import { join } from 'node:path'
 import { modelInstalled, transcribe, warmUp } from './stt'
 import { DataStore } from './store'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { FrameworkPackSchema } from '../shared/frameworkSchema'
 import { TEMPLATES, templateById } from '../shared/templates'
 import { ChatService } from './chat'
@@ -167,6 +167,15 @@ secure('session:create', (_e, agentId: string, projectId: string | null, title?:
 
 secure('chat:send', async (_e, sessionId: string, text: string) => {
   try { await chat.send(sessionId, String(text)); return { ok: true } } catch (e) { return { ok: false, error: (e as Error).message } }
+})
+secure('session:skill', (_e, id: string, name: string | null) => guard(() => chat.setSkill(String(id), name ? String(name) : null)))
+secure('skills:list', (_e, agentId: string) => store.framework().playbooks(String(agentId)).map((p) => ({ name: p.name, summary: p.summary })))
+secure('workspace:contents', () => store.workspaceContents())
+secure('workspace:delete', async () => {
+  if (chat.busy() > 0) return { ok: false, error: 'AGENTS_BUSY' }
+  const r = guard(() => store.deleteWorkspace())
+  if (r.ok && existsSync(r.value)) await shell.trashItem(r.value).catch(() => undefined)
+  return { ok: r.ok, error: r.ok ? undefined : r.error }
 })
 secure('chat:stop', (_e, sessionId: string) => chat.stop(sessionId))
 secure('plan:approve', (_e, sessionId: string, messageId: string) => {

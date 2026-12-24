@@ -9,9 +9,10 @@ import { Markdown } from './Markdown'
 import { Steps, UserText } from './ChatParts'
 import { groupMessages } from '../lib/group'
 import card from './PlanCard.module.scss'
+import { skillLabel } from '@shared/skills'
 import s from './SessionView.module.scss'
 
-export function SessionView({ sessionId, onBack, version, streaming, onFresh }: { sessionId: string; onBack: () => void; version: number; streaming: string | null; onFresh: () => Promise<void> }) {
+export function SessionView({ sessionId, onBack, version, streaming, liveSkills, onFresh }: { sessionId: string; onBack: () => void; version: number; streaming: string | null; liveSkills: string[]; onFresh: () => Promise<void> }) {
   const { workspace, projects } = useAppData()
   const [session, setSession] = useState<Session | null>(null)
   const [reload, setReload] = useState(0)
@@ -39,7 +40,7 @@ export function SessionView({ sessionId, onBack, version, streaming, onFresh }: 
   const bubble = (m: Message) => <div key={m.id} className={s.item}>
     <div className={`${s.msg} ${m.role === 'user' ? s.user : ''}`}>
       {m.role === 'assistant' && avatar}
-      <div className={s.bubble}>{m.chip && <span className={s.chip}>{m.chip}</span>}{m.text && (m.role === 'assistant' ? <Markdown text={m.text} /> : <UserText text={m.text} />)}</div>
+      <div className={s.bubble}>{m.chip && <span className={s.chip}>{m.chip}</span>}{m.skills?.map((k) => <span key={k} className={s.chip}>Skill: {skillLabel(k)}</span>)}{m.text && (m.role === 'assistant' ? <Markdown text={m.text} /> : <UserText text={m.text} />)}</div>
     </div>
     {m.files && <FileChanges sessionId={session.id} message={m} onChanged={() => setReload((n) => n + 1)} />}
     {m.plan && <PlanCard sessionId={session.id} message={m} onChanged={() => setReload((n) => n + 1)} onOpenBoard={onBack} />}
@@ -61,6 +62,7 @@ export function SessionView({ sessionId, onBack, version, streaming, onFresh }: 
         {items.map((it, i) => it.kind === 'steps' ? <Steps key={it.messages[0].id} steps={it.messages} live={working && i === items.length - 1 && !streaming} />
           : it.kind === 'note' ? <div key={it.message.id} className={s.tool}>{it.message.text}</div>
           : bubble(it.message))}
+        {working && liveSkills.length > 0 && <div className={s.using} role="status">{liveSkills.map((k) => <span key={k} className={s.chip}>Using skill: {skillLabel(k)}</span>)}</div>}
         {working && (streaming
           ? <div className={s.msg}>{avatar}<div className={s.bubble} aria-live="polite"><Markdown text={streaming.split('```simon-')[0]} />{streaming.includes('```simon-plan') && <span className={s.chip}>Writing the plan…</span>}</div></div>
           : !lastIsSteps && <Steps steps={[]} live />)}

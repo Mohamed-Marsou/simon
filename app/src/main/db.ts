@@ -44,11 +44,11 @@ export function createSchema(db: Db): void {
     create table if not exists sessions (
       id text primary key, ws_id text not null, agent_id text not null, project_id text, title text not null,
       created_at text not null, updated_at text not null, sdk_session_id text, handoff_note text,
-      tokens_input integer not null, tokens_output integer not null, memory_pct integer not null, mission text);
+      tokens_input integer not null, tokens_output integer not null, memory_pct integer not null, mission text, skill text);
     create index if not exists sessions_ws on sessions (ws_id, project_id);
     create table if not exists messages (
       session_id text not null, position integer not null, id text not null, role text not null, text text not null, ts text not null,
-      chip text, plan text, plan_state text, actions text, actions_state text, files text, files_state text,
+      chip text, plan text, plan_state text, actions text, actions_state text, files text, files_state text, skills text,
       primary key (session_id, position));
     create table if not exists documents (
       ws_id text not null, project_id text not null, path text not null, text text not null,
@@ -56,5 +56,9 @@ export function createSchema(db: Db): void {
     create table if not exists usage (ws_id text not null, day text not null, tokens integer not null, primary key (ws_id, day));
     create table if not exists undo (message_id text primary key, changes text not null);
   `)
-  db.pragma('user_version = 1')
+  // Columns added after the first database version.
+  for (const [table, column] of [['sessions', 'skill'], ['messages', 'skills']]) {
+    if (!(db.pragma(`table_info(${table})`) as { name: string }[]).some((c) => c.name === column)) db.exec(`alter table ${table} add column ${column} text`)
+  }
+  db.pragma('user_version = 2')
 }

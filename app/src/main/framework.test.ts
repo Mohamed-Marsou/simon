@@ -40,7 +40,7 @@ describe('workspaces from frameworks', () => {
     expect(store.workspace().framework).toBe('altio'); expect(store.workspace().agents).toHaveLength(12)
     const fw = store.framework()
     expect(fw.instructions('scout')).toContain('You are Scout')
-    expect(fw.playbooks('scout').map((p) => p.name)).toEqual(['find-prospects', 'first-message', 'qualify-lead'])
+    expect(fw.playbooks('scout')).toEqual([])
     expect(fw.knowledgeFor('scout', 1500)).toContain('Ideal client')
   })
   it('creates a workspace from any template, each with its own agents and files', () => {
@@ -117,7 +117,7 @@ describe('project folder and index', () => {
 })
 
 describe('what an agent is given', () => {
-  it('gets its instructions, knowledge and playbook list, but only the summaries it reads', async () => {
+  it('gets its instructions, knowledge and no skills yet, but only the summaries it reads', async () => {
     const events: ChatEvent[] = [], seen: { systemPrompt: string }[] = []
     const mock = new MockEngine()
     const chat = new ChatService(store, { run: (a) => { seen.push(a); return mock.run(a) } }, (e) => events.push(e))
@@ -126,7 +126,7 @@ describe('what an agent is given', () => {
     await chat.send(store.createSession('closure', id).id, 'hello')
     const prompt = seen.at(-1)!.systemPrompt
     expect(prompt).toContain('You are Closure'); expect(prompt).toContain('Altio offer'); expect(prompt).toContain('SCOUT-SUMMARY')
-    expect(prompt).not.toContain('EXPAND-SUMMARY'); expect(prompt).toContain('PLAYBOOKS'); expect(prompt).toContain('devis'); expect(prompt).toContain('PROJECT MAP')
+    expect(prompt).not.toContain('EXPAND-SUMMARY'); expect(prompt).not.toContain('YOUR SKILLS'); expect(prompt).toContain('PROJECT MAP')
   })
   it('a lead sees its team and may only send its own team', async () => {
     const w = store.workspace(), desk = w.agents.find((a) => a.id === 'desk')!

@@ -9,12 +9,14 @@ import { moveProject } from './move'
 import { Recorder, revert, revertDocs, type Change } from './undo'
 import { docTools } from './docs'
 import { orderAgents } from '../shared/order'
+import { slashCommand } from '../shared/skills'
 import { isStatusQuestion, statusAnswer } from './status'
 
 export type ChatEvent =
   | { type: 'start'; sessionId: string }
   | { type: 'delta'; sessionId: string; text: string }
   | { type: 'tool'; sessionId: string; summary: string }
+  | { type: 'skill'; sessionId: string; name: string } // a skill is now in use for this reply
   | { type: 'done'; sessionId: string }
   | { type: 'error'; sessionId: string; error: string }
   | { type: 'approval'; approval: PendingApproval }
@@ -260,6 +262,15 @@ export class ChatService {
   }
 
   // What goes into an agent's instructions: short files are pasted, long ones are only listed.
+  // The skill the owner picked for a chat. It stays until it is picked away.
+  setSkill(sessionId: string, name: string | null): void {
+    const s = this.store.getSession(sessionId)
+    if (!s) throw new Error('SESSION_NOT_FOUND')
+    if (name && !this.store.framework().playbooks(s.agentId).some((p) => p.name === name)) throw new Error('NO_SKILL')
+    if (name) s.skill = name; else delete s.skill
+    this.store.saveSession(s)
+  }
+
   private promptFor(agent: AgentDef, project: Project | null, note?: string): PromptInput {
     const fw = this.store.framework()
     const cap = (t: string, n: number, path: string): string => (t.length > n ? `${t.slice(0, n)}… (more in ${path})` : t)
@@ -321,17 +332,26 @@ export class ChatService {
   }
 
   async send(sessionId: string, text: string): Promise<void> {
-    const clean = text.trim()
+    let clean = text.trim()
     if (!clean) return
     if (this.running.has(sessionId)) throw new Error('SESSION_BUSY')
-    const session = this.store.getSession(sessionId)
-    if (!session) throw new Error('SESSION_NOT_FOUND')
+    const found = this.store.getSession(sessionId)
+    if (!found) throw new Error('SESSION_NOT_FOUND')
+    let session = found
     const ws = this.store.workspace()
     const agent = ws.agents.find((a) => a.id === session.agentId)
     if (!agent) throw new Error('AGENT_NOT_FOUND')
     const project = session.projectId ? this.store.getProject(session.projectId) : null
 
     const fw = this.store.framework()
+    const skills = fw.playbooks(agent.id)
+    const command = slashCommand(clean)
+    if (command && skills.some((p) => p.name === command.slug)) {
+      this.setSkill(sessionId, command.slug)
+      session = this.store.getSession(sessionId)!
+      if (!command.rest) { this.emit({ type: 'done', sessionId }); return }
+      clean = command.rest
+    }
     const direction = UNDO.test(clean) ? 'undo' : REDO.test(clean) ? 'redo' : null
     if (!direction && !isStatusQuestion(clean) && this.running.size >= fw.maxParallel) throw new Error('TOO_MANY_RUNNING')
 
@@ -365,7 +385,19 @@ export class ChatService {
     const cwd = project ? this.store.projectDir(project.id) : this.store.root
     mkdirSync(cwd, { recursive: true })
     const recorder = new Recorder(cwd)
-    const docs = docTools(this.store, project?.id ?? null)
+    const chosen = skills.find((p) => p.name === session.skill)
+    const used = new Set<string>()
+    const noteSkill = (name: string): void => { used.add(name); this.emit({ type: 'skill', sessionId, name }) }
+    if (chosen) noteSkill(chosen.name)
+    const tools = docTools(this.store, project?.id ?? null)
+    // An agent opens only its own skills, and each one it opens is shown to the owner.
+    const docs = { ...tools, read: (path: string, other?: string): string => {
+      const skill = /^playbooks\/([^/]+)\/(.+)\.md$/.exec(path)
+      if (skill && skill[1] !== agent.id) throw new Error('That skill belongs to another agent.')
+      const text = tools.read(path, other)
+      if (skill) noteSkill(skill[2])
+      return text
+    } }
     const changes = (): Change[] => [...recorder.changes(), ...docs.changes()]
     const agentIds = ws.agents.map((a) => a.id)
     const verdictFor = (req: { tool: string; input: Record<string, unknown> }) => decide(req.tool, req.input, cwd, this.store.root, this.store.framework().freeResearch, agentIds)
@@ -374,7 +406,7 @@ export class ChatService {
     try {
       const run = this.engine.run({
         prompt: clean,
-        systemPrompt: buildSystemPrompt({ ...this.promptFor(agent, project, session.handoffNote), changed: this.changedSince(session) }) + undoNote,
+        systemPrompt: buildSystemPrompt({ ...this.promptFor(agent, project, session.handoffNote), changed: this.changedSince(session), activeSkill: chosen }) + undoNote,
         model: fw.models[agent.id],
         cwd,
         resume: session.sdkSessionId,
@@ -406,11 +438,11 @@ export class ChatService {
       // Stop must end the reply at once, without waiting for the engine to wind down.
       const stopped = new Promise<never>((_, reject) => ctl.signal.addEventListener('abort', () => reject(new Error('ABORTED')), { once: true }))
       await Promise.race([run, stopped])
-      this.finish(sessionId, answer, usage, sdkId, changes(), earlier?.id)
+      this.finish(sessionId, answer, usage, sdkId, changes(), earlier?.id, [...used])
       this.emit({ type: 'done', sessionId })
     } catch (err) {
       const aborted = ctl.signal.aborted
-      this.finish(sessionId, answer + (aborted ? ' [stopped]' : ''), usage, sdkId, changes())
+      this.finish(sessionId, answer + (aborted ? ' [stopped]' : ''), usage, sdkId, changes(), undefined, [...used])
       if (aborted) this.emit({ type: 'done', sessionId })
       else this.emit({ type: 'error', sessionId, error: (err as Error).message })
     } finally {
@@ -418,7 +450,7 @@ export class ChatService {
     }
   }
 
-  private finish(sessionId: string, answer: string, usage: { output: number; context: number } | null, sdkId?: string, changes: Change[] = [], undoable?: string): void {
+  private finish(sessionId: string, answer: string, usage: { output: number; context: number } | null, sdkId?: string, changes: Change[] = [], undoable?: string, skills: string[] = []): void {
     // The agent asked for its earlier files back. Files it has just written again stay.
     let undone = ''
     if (UNDO_BLOCK.test(answer)) {
@@ -445,6 +477,7 @@ export class ChatService {
       if (acted.actions && (hasProject || (acted.actions.dashboard && !acted.actions.open && !acted.actions.background.length))) { msg.actions = acted.actions; msg.actionsState = 'pending' }
     }
     if (undone) msg.text = `${msg.text}\n\n${undone}`.trim()
+    if (skills.length) msg.skills = skills
     const id = newId()
     if (changes.length) {
       this.store.saveUndo(id, changes)

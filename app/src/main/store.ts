@@ -13,8 +13,9 @@ import { FrameworkSchema, type Framework } from '../shared/frameworkSchema'
 import { createSchema, openDb, type Db } from './db'
 import type { Change } from './undo'
 import { readEvents, readProject, readSession, readWorkspace, sessionFrom, writeEvent, writeProject, writeSession, writeWorkspace } from './records'
-import { agentFiles, exportPack, fileSlug, installPack, loadFramework, removeAgentFiles, type LoadedFramework } from './framework'
+import { agentFiles, exportPack, fileSlug, installPack, loadFramework, removeAgentFiles, removeShippedSkills, type LoadedFramework } from './framework'
 import { progress } from './prompts'
+import { SHIPPED_SKILLS } from '../shared/templates/shippedSkills'
 import { orderAgents } from '../shared/order'
 
 export const newId = (): string => randomUUID().slice(0, 8)
@@ -40,6 +41,15 @@ export class DataStore {
     createSchema(db)
     this.workspaceId = workspaceId ?? this.settings().workspaceId
     this.ensureSeed()
+    this.clearShippedSkills()
+  }
+
+  private clearShippedSkills(): void {
+    if (this.db.prepare("select 1 from settings where key = 'shippedSkillsCleared'").get()) return
+    this.db.transaction(() => {
+      for (const w of this.listWorkspaces()) removeShippedSkills(this.db, w.id, SHIPPED_SKILLS)
+      this.db.prepare("insert into settings values ('shippedSkillsCleared', 'true')").run()
+    })()
   }
 
   // ---- app settings and workspaces
@@ -81,6 +91,28 @@ export class DataStore {
     })()
     this.switchWorkspace(id)
     return id
+  }
+
+  // What deleting the current workspace would take with it.
+  workspaceContents(): { projects: number; chats: number } {
+    const n = (table: string): number => (this.db.prepare(`select count(*) as n from ${table} where ws_id = ?`).get(this.workspaceId) as { n: number }).n
+    return { projects: n('projects'), chats: n('sessions') }
+  }
+
+  // Removes the current workspace and everything recorded for it, then returns to Altio. The built-in one stays.
+  // Returns the folder with its ordinary files, for the caller to put in the Recycle Bin.
+  deleteWorkspace(): string {
+    const id = this.workspaceId
+    if (id === SEED_WORKSPACE.id) throw new Error('CANNOT_DELETE')
+    const folder = join(this.root, 'workspaces', id)
+    this.db.transaction(() => {
+      this.db.prepare('delete from undo where message_id in (select m.id from messages m join sessions s on s.id = m.session_id where s.ws_id = ?)').run(id)
+      this.db.prepare('delete from messages where session_id in (select id from sessions where ws_id = ?)').run(id)
+      for (const t of ['sessions', 'projects', 'steps', 'events', 'documents', 'usage', 'agent_files', 'agents']) this.db.prepare(`delete from ${t} where ws_id = ?`).run(id)
+      this.db.prepare('delete from workspaces where id = ?').run(id)
+    })()
+    this.switchWorkspace(SEED_WORKSPACE.id)
+    return folder
   }
 
   private get wsDir(): string { return join(this.root, 'workspaces', this.workspaceId) }
@@ -166,7 +198,7 @@ export class DataStore {
     }
   }
 
-  saveFramework(patch: { config?: Partial<Framework>; rules?: string; goals?: string; instruction?: { agentId: string; text: string }; playbook?: { agentId: string; name: string; text: string }; deletePlaybook?: { agentId: string; name: string }; knowledge?: { name: string; text: string } }): void {
+  saveFramework(patch: { config?: Partial<Framework>; rules?: string; goals?: string; instruction?: { agentId: string; text: string }; playbook?: { agentId: string; name: string; text: string }; deletePlaybook?: { agentId: string; name: string }; knowledge?: { name: string; text: string }; deleteKnowledge?: string }): void {
     this.framework()
     const files = agentFiles(this.db, this.workspaceId)
     if (patch.config) files.put('framework.json', JSON.stringify(FrameworkSchema.parse({ ...JSON.parse(files.get('framework.json')!), ...patch.config }), null, 2))
@@ -176,6 +208,7 @@ export class DataStore {
     if (patch.instruction && known(patch.instruction.agentId)) files.put(`agents/${patch.instruction.agentId}.md`, `${patch.instruction.text.trim()}\n`)
     if (patch.playbook && known(patch.playbook.agentId)) files.put(`playbooks/${patch.playbook.agentId}/${fileSlug(patch.playbook.name)}.md`, `${patch.playbook.text.trim()}\n`)
     if (patch.deletePlaybook && known(patch.deletePlaybook.agentId)) files.remove(`playbooks/${patch.deletePlaybook.agentId}/${fileSlug(patch.deletePlaybook.name)}.md`)
+    if (patch.deleteKnowledge) files.remove(`knowledge/${fileSlug(patch.deleteKnowledge.replace(/\.md$/, ''))}.md`)
     if (patch.knowledge) files.put(`knowledge/${fileSlug(patch.knowledge.name.replace(/\.md$/, ''))}.md`, `${patch.knowledge.text.trim()}\n`)
   }
 

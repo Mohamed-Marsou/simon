@@ -64,23 +64,23 @@ export function readEvents(db: Db, wsId: string, projectId: string): ProjectEven
 
 export function writeSession(db: Db, s: Session): void {
   db.transaction(() => {
-    db.prepare(`insert into sessions values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict(id) do update set
+    db.prepare(`insert into sessions values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict(id) do update set
       ws_id = excluded.ws_id, agent_id = excluded.agent_id, project_id = excluded.project_id, title = excluded.title,
       created_at = excluded.created_at, updated_at = excluded.updated_at, sdk_session_id = excluded.sdk_session_id,
       handoff_note = excluded.handoff_note, tokens_input = excluded.tokens_input, tokens_output = excluded.tokens_output,
-      memory_pct = excluded.memory_pct, mission = excluded.mission`)
-      .run(s.id, s.workspaceId, s.agentId, s.projectId, s.title, s.createdAt, s.updatedAt, s.sdkSessionId ?? null, s.handoffNote ?? null, s.tokens.input, s.tokens.output, s.memoryPct, json(s.mission))
+      memory_pct = excluded.memory_pct, mission = excluded.mission, skill = excluded.skill`)
+      .run(s.id, s.workspaceId, s.agentId, s.projectId, s.title, s.createdAt, s.updatedAt, s.sdkSessionId ?? null, s.handoffNote ?? null, s.tokens.input, s.tokens.output, s.memoryPct, json(s.mission), s.skill ?? null)
     db.prepare('delete from messages where session_id = ?').run(s.id)
-    const add = db.prepare('insert into messages values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-    s.messages.forEach((m, i) => add.run(s.id, i, m.id, m.role, m.text, m.ts, m.chip ?? null, json(m.plan), m.planState ?? null, json(m.actions), m.actionsState ?? null, json(m.files), m.filesState ?? null))
+    const add = db.prepare('insert into messages values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    s.messages.forEach((m, i) => add.run(s.id, i, m.id, m.role, m.text, m.ts, m.chip ?? null, json(m.plan), m.planState ?? null, json(m.actions), m.actionsState ?? null, json(m.files), m.filesState ?? null, json(m.skills)))
   })()
 }
 
 export function sessionFrom(s: Row, messages: Row[]): Session {
   return SessionSchema.parse({
-    ...set({ id: s.id, workspaceId: s.ws_id, agentId: s.agent_id, title: s.title, createdAt: s.created_at, updatedAt: s.updated_at, sdkSessionId: s.sdk_session_id, handoffNote: s.handoff_note, memoryPct: s.memory_pct, mission: parse(s.mission) }),
+    ...set({ id: s.id, workspaceId: s.ws_id, agentId: s.agent_id, title: s.title, createdAt: s.created_at, updatedAt: s.updated_at, sdkSessionId: s.sdk_session_id, handoffNote: s.handoff_note, memoryPct: s.memory_pct, mission: parse(s.mission), skill: s.skill }),
     projectId: s.project_id, tokens: { input: s.tokens_input, output: s.tokens_output },
-    messages: messages.map((m) => set({ id: m.id, role: m.role, text: m.text, ts: m.ts, chip: m.chip, plan: parse(m.plan), planState: m.plan_state, actions: parse(m.actions), actionsState: m.actions_state, files: parse(m.files), filesState: m.files_state }))
+    messages: messages.map((m) => set({ id: m.id, role: m.role, text: m.text, ts: m.ts, chip: m.chip, plan: parse(m.plan), planState: m.plan_state, actions: parse(m.actions), actionsState: m.actions_state, files: parse(m.files), filesState: m.files_state, skills: parse(m.skills) }))
   })
 }
 

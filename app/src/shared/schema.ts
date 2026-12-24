@@ -95,7 +95,8 @@ export const MessageSchema = z.object({
   actions: ActionsSchema.optional(),
   actionsState: z.enum(['pending', 'done', 'dismissed']).optional(),
   files: z.array(z.string()).optional(), // files this reply created or changed
-  filesState: z.enum(['done', 'undone']).optional()
+  filesState: z.enum(['done', 'undone']).optional(),
+  skills: z.array(z.string()).optional() // skills used to write this reply
 })
 export type Message = z.infer<typeof MessageSchema>
 
@@ -109,6 +110,7 @@ export const SessionSchema = z.object({
   updatedAt: z.string(),
   sdkSessionId: z.string().optional(),
   handoffNote: z.string().optional(),
+  skill: z.string().optional(), // the skill the owner chose for this chat with /
   tokens: z.object({ input: z.number().default(0), output: z.number().default(0) }).prefault({}),
   memoryPct: z.number().default(0),
   mission: z.object({ task: z.string(), state: z.enum(['running', 'done', 'failed']), seen: z.boolean().default(false) }).optional(),

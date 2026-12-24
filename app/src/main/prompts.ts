@@ -41,6 +41,7 @@ export interface PromptInput {
   reportSections?: string[]
   note?: string
   changed?: string // what changed in the records since this agent last answered
+  activeSkill?: { name: string; text: string } // chosen by the owner
 }
 
 export const DATA_RULE = `RECORDS
@@ -51,16 +52,21 @@ export function buildSystemPrompt(i: PromptInput): string {
   const body = i.agent.kind === 'master' || i.agent.id === 'master' ? masterPrompt(i) : [...agentPrompt(i), ...(i.agent.kind === 'lead' ? leadPrompt(i) : [])]
   const note = i.note ? `NOTE FROM YOUR PREVIOUS SESSION\n${i.note}` : ''
   const changed = i.changed ? `CHANGED SINCE YOUR LAST REPLY\n${i.changed}` : ''
-  return [head, i.knowledge ? `KNOWLEDGE\n${i.knowledge}` : '', ...body, changed, note].filter(Boolean).join('\n\n')
+  const skill = i.activeSkill ? `SKILL IN USE: ${i.activeSkill.name}\nThe owner chose this skill. Follow it.\n${i.activeSkill.text}` : ''
+  return [head, i.knowledge ? `KNOWLEDGE\n${i.knowledge}` : '', skillList(i.playbooks), ...body, skill, changed, note].filter(Boolean).join('\n\n')
 }
 
-function agentPrompt({ project, agent, brief, summaries, map, playbooks, reportSections }: PromptInput): string[] {
-  const books = playbooks?.length ? `PLAYBOOKS (open the one you need with read_document, not all)\n${playbooks.map((p) => `- ${p.name}: ${p.summary}\n  ${p.path}`).join('\n')}` : ''
-  if (!project) return [books, 'There is no project selected. Ask the owner which project this is for.'].filter(Boolean)
+// Only names and "use when" lines. The steps are read when a task needs them, so an unused skill costs little.
+function skillList(skills: PromptInput['playbooks']): string {
+  if (!skills?.length) return ''
+  return `YOUR SKILLS\nWhen the task matches a skill, read it with read_document before you answer, then follow it. Read only what the task needs.\n${skills.map((p) => `- ${p.name}: ${p.summary}\n  ${p.path}`).join('\n')}`
+}
+
+function agentPrompt({ project, agent, brief, summaries, map, reportSections }: PromptInput): string[] {
+  if (!project) return ['There is no project selected. Ask the owner which project this is for.']
   return [
     `PROJECT CONTEXT\nProject: ${project.name}${project.type ? ` (${project.type})` : ''}\n${brief || '(no brief yet)'}`,
     `YOUR CHECKLIST\n${checklistText(project, agent)}\nWork through your steps in order. Say which step id you are on.`,
-    books,
     summaries ? `NOTES FROM EARLIER AGENTS\n${summaries}` : '',
     map ? `PROJECT MAP (INDEX.md: open a document with read_document only if a step needs it; read decisions.md before deciding something that may be decided)\n${map}` : '',
     reportSections?.length ? `DOCUMENTS YOU LEAVE\nYours are under ${agent.id}/. ${agent.id}/summary.md is short, ${agent.id}/report.md is the full detail. When asked for a report use these sections: ${reportSections.join(', ')}. Save it with write_document as ${agent.id}/report.md. Make ordinary files only when the owner asks for a file.` : ''

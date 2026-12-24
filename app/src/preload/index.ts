@@ -5,7 +5,7 @@ import type { Framework } from '../shared/frameworkSchema'
 import type { Settings, ProjectEvent, StepActionName, Project, Session, SessionSummary, Workspace } from '../shared/schema'
 
 export interface FrameworkView { dir: string; config: Framework; rules: string; goals: string; instructions: Record<string, string>; playbooks: Record<string, { name: string; text: string }[]>; knowledge: { name: string; text: string }[] }
-export interface FrameworkPatch { config?: Partial<Framework>; rules?: string; goals?: string; instruction?: { agentId: string; text: string }; playbook?: { agentId: string; name: string; text: string }; deletePlaybook?: { agentId: string; name: string }; knowledge?: { name: string; text: string } }
+export interface FrameworkPatch { config?: Partial<Framework>; rules?: string; goals?: string; instruction?: { agentId: string; text: string }; playbook?: { agentId: string; name: string; text: string }; deletePlaybook?: { agentId: string; name: string }; knowledge?: { name: string; text: string }; deleteKnowledge?: string }
 export interface SttResult { ok: boolean; text?: string; error?: string }
 
 const api = {
@@ -39,12 +39,18 @@ const api = {
     templates: (): Promise<{ id: string; name: string; description: string; agents: number }[]> => ipcRenderer.invoke('templates:list'),
     importFramework: (name: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('framework:import', name),
     exportFramework: (): Promise<{ ok: boolean; path?: string }> => ipcRenderer.invoke('framework:export'),
-    update: (patch: { voiceId?: string; projectLimit?: number; memoryLimit?: number; name?: string }): Promise<{ ok: boolean }> => ipcRenderer.invoke('workspace:update', patch)
+    update: (patch: { voiceId?: string; projectLimit?: number; memoryLimit?: number; name?: string }): Promise<{ ok: boolean }> => ipcRenderer.invoke('workspace:update', patch),
+    contents: (): Promise<{ projects: number; chats: number }> => ipcRenderer.invoke('workspace:contents'),
+    remove: (): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('workspace:delete')
   },
   agents: {
     add: (name: string, icon: string, role?: string, opts?: { kind?: 'lead' | 'specialist'; parent?: string }): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('agent:add', name, icon, role, opts),
     update: (id: string, patch: { name?: string; icon?: string; role?: string; kind?: 'lead' | 'specialist'; parent?: string | null }): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('agent:update', id, patch),
     remove: (id: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('agent:remove', id)
+  },
+  skills: {
+    list: (agentId: string): Promise<{ name: string; summary: string }[]> => ipcRenderer.invoke('skills:list', agentId),
+    choose: (sessionId: string, name: string | null): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('session:skill', sessionId, name)
   },
   steps: {
     action: (projectId: string, stepId: string, action: StepActionName, text?: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('step:action', projectId, stepId, action, text),

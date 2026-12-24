@@ -1,3 +1,5 @@
+import { formatSkill, parseSkill, skillSlug } from '@shared/skills'
+import { SkillsEditor, draftSkill, type DraftSkill } from './SkillsEditor'
 import { useEffect, useMemo, useState } from 'react'
 import type { AgentDef } from '@shared/schema'
 import type { FrameworkView } from '../../../preload'
@@ -9,9 +11,10 @@ const MODELS: [string, string][] = [['', 'Default model'], ['claude-haiku-5-5', 
 const TOOLS: [string, string][] = [['WebSearch', 'Search the web'], ['WebFetch', 'Read web pages'], ['Write', 'Save files in the project'], ['Edit', 'Edit files in the project']]
 const DEFAULT_TOOLS = TOOLS.map(([t]) => t)
 
-interface Draft { name: string; role: string; icon: string; kind: 'lead' | 'specialist'; parent: string; instructions: string; model: string; tools: string[]; reads: string[]; knowledge: string[]; playbooks: { name: string; text: string; isNew?: boolean }[] }
+interface Draft { name: string; role: string; icon: string; kind: 'lead' | 'specialist'; parent: string; instructions: string; model: string; tools: string[]; reads: string[]; knowledge: string[]; skills: DraftSkill[] }
 
 // Everything about one agent in one place: who it is, what it is told, what it reads, where it saves.
+
 export function AgentSettings({ agentId, onBack, onRemoved }: { agentId: string; onBack: () => void; onRemoved: () => void }) {
   const { workspace, refresh } = useAppData()
   const agent = workspace.agents.find((a) => a.id === agentId)
@@ -26,7 +29,7 @@ export function AgentSettings({ agentId, onBack, onRemoved }: { agentId: string;
       setView(v)
       const c = v.config, a = workspace.agents.find((x) => x.id === agentId)
       if (!a) return
-      setD({ name: a.name, role: a.role, icon: a.icon, kind: a.kind === 'lead' ? 'lead' : 'specialist', parent: a.parent ?? '', instructions: v.instructions[agentId] ?? '', model: c.models[agentId] ?? '', tools: c.tools[agentId] ?? DEFAULT_TOOLS, reads: c.reads[agentId] ?? [], knowledge: c.knowledge[agentId] ?? [], playbooks: (v.playbooks[agentId] ?? []).map((p) => ({ ...p })) })
+      setD({ name: a.name, role: a.role, icon: a.icon, kind: a.kind === 'lead' ? 'lead' : 'specialist', parent: a.parent ?? '', instructions: v.instructions[agentId] ?? '', model: c.models[agentId] ?? '', tools: c.tools[agentId] ?? DEFAULT_TOOLS, reads: c.reads[agentId] ?? [], knowledge: c.knowledge[agentId] ?? [], skills: (v.playbooks[agentId] ?? []).map((p) => draftSkill(parseSkill(p.text, p.name))) })
     })
   }, [agentId, workspace.id])
 
@@ -46,7 +49,7 @@ export function AgentSettings({ agentId, onBack, onRemoved }: { agentId: string;
       models: rec(c.models, d.model, !d.model), tools: rec(c.tools, d.tools, d.tools.length === DEFAULT_TOOLS.length && DEFAULT_TOOLS.every((t) => d.tools.includes(t))),
       reads: { ...c.reads, [agentId]: d.reads }, knowledge: { ...c.knowledge, [agentId]: d.knowledge } } })
     const had = new Set((view.playbooks[agentId] ?? []).map((p) => p.name)), keep = new Set<string>()
-    for (const p of d.playbooks) { keep.add(p.name); await window.simon.framework.save({ playbook: { agentId, name: p.name, text: p.text } }) }
+    for (const k of d.skills) { const name = skillSlug(k.name); keep.add(name); await window.simon.framework.save({ playbook: { agentId, name, text: formatSkill(k) } }) }
     for (const name of had) if (!keep.has(name)) await window.simon.framework.save({ deletePlaybook: { agentId, name } })
     await refresh(); setView(await window.simon.framework.get()); setMsg('Saved.')
   }
@@ -82,14 +85,7 @@ export function AgentSettings({ agentId, onBack, onRemoved }: { agentId: string;
         <textarea className={s.code} aria-label="Instructions" rows={14} value={d.instructions} onChange={(e) => set({ instructions: e.target.value })} />
       </section>
 
-      {!master && <section className={s.card}><h3>Playbooks</h3>
-        <p className={s.dim}>Short how-to notes for one kind of task. The agent sees only their names and opens the one it needs, so they cost nothing until used.</p>
-        {d.playbooks.map((p, i) => <details key={p.name} open={p.isNew}><summary>{p.name}</summary>
-          <textarea className={s.code} aria-label={`Playbook ${p.name}`} rows={8} value={p.text} onChange={(e) => set({ playbooks: d.playbooks.map((x, j) => (j === i ? { ...x, text: e.target.value } : x)) })} />
-          <button className={s.danger} onClick={() => set({ playbooks: d.playbooks.filter((_, j) => j !== i) })}>Remove playbook</button></details>)}
-        <div className={s.inline}><input aria-label="New playbook name" placeholder="New playbook name" value={newBook} onChange={(e) => setNewBook(e.target.value)} />
-          <button disabled={!newBook.trim()} onClick={() => { set({ playbooks: [...d.playbooks, { name: newBook.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-'), text: `# ${newBook.trim()}\n\n`, isNew: true }] }); setNewBook('') }}>Add playbook</button></div>
-      </section>}
+      <SkillsEditor skills={d.skills} agentName={d.name || 'This agent'} onChange={(skills) => set({ skills })} />
 
       {!master && <section className={s.card}><h3>What it reads</h3>
         <p className={s.dim}>The short summaries of these agents are given to it at the start. Everything else it opens only when a step needs it.</p>
@@ -107,13 +103,13 @@ export function AgentSettings({ agentId, onBack, onRemoved }: { agentId: string;
 
       <section className={s.card}><h3>Where it saves</h3>
         <ul className={s.paths}>
-          <li><b>Instructions and playbooks</b>In your database. Edit them here: <code>agents/{agentId}.md</code></li>
+          <li><b>Instructions and skills</b>In your database. Edit them here: <code>agents/{agentId}.md</code></li>
           <li><b>In every project</b><code>{agentId}/summary.md</code> short, and <code>{agentId}/report.md</code> full. Listed in the project's <code>INDEX.md</code>.</li>
         </ul>
       </section>
 
       {!master && <section className={s.card}><h3>Remove this agent</h3>
-        {confirm ? <div className={s.inline}><span>Remove {d.name}? Its instructions and playbooks are deleted.</span><button className={s.danger} onClick={() => void remove()}>Yes, remove</button><button onClick={() => setConfirm(false)}>Keep</button></div>
+        {confirm ? <div className={s.inline}><span>Remove {d.name}? Its instructions and skills are deleted.</span><button className={s.danger} onClick={() => void remove()}>Yes, remove</button><button onClick={() => setConfirm(false)}>Keep</button></div>
           : <button className={s.danger} onClick={() => setConfirm(true)}>Remove agent</button>}
       </section>}
     </div>

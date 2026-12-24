@@ -90,6 +90,13 @@ export function App({ user, onLock }: { user: string; onLock: () => void }): JSX
     void refresh().then(() => { if (e.sessionId && e.agentId) { setPanelOpen(false); setView({ kind: 'session', id: e.sessionId, agentId: e.agentId }) } })
   }), [refresh, setActiveId])
   const sessionId = view.kind === 'session' ? view.id : null
+  const talkTo = view.kind === 'session' ? view.agentId : 'master'
+  const [skills, setSkills] = useState<{ name: string; summary: string }[]>([])
+  const [skill, setSkill] = useState<string | null>(null)
+  useEffect(() => { void window.simon.skills.list(talkTo).then(setSkills) }, [talkTo, workspace.id, view.kind])
+  useEffect(() => { setSkill(null); if (sessionId) void window.simon.sessions.get(sessionId).then((x) => setSkill(x?.skill ?? null)) }, [sessionId, workspace.id])
+  useEffect(() => { if (sessionId) void window.simon.sessions.get(sessionId).then((x) => setSkill(x?.skill ?? null)) }, [chat.tick])
+  const chooseSkill = (name: string | null): void => { setSkill(name); if (sessionId) void window.simon.skills.choose(sessionId, name) }
   // Pressing send while recording finishes the words first, then sends.
   const sendAfter = useRef(false)
   const send = async () => {
@@ -100,7 +107,7 @@ export function App({ user, onLock }: { user: string; onLock: () => void }): JSX
     let id = sessionId
     if (!id) { // from the board, talk to the master brain about the current project
       const x = await window.simon.sessions.create('master', project?.id ?? null)
-      id = x.id; await refresh(); setView({ kind: 'session', id, agentId: 'master' })
+      id = x.id; if (skill) await window.simon.skills.choose(id, skill); await refresh(); setView({ kind: 'session', id, agentId: 'master' })
     }
     void chat.send(id, text)
   }
@@ -162,8 +169,8 @@ export function App({ user, onLock }: { user: string; onLock: () => void }): JSX
               : tab !== 'Board' ? <ProjectTab tab={tab} projectId={project.id} onOpenSession={(id, agentId) => setView({ kind: 'session', id, agentId })} />
               : !project.hasPlan ? <EmptyState kind="no-plan" onNew={() => setNewProject(true)} />
               : <Board columns={board.columns} hideDone={hideDone} onStep={(id, action) => { if (action === 'skip' || action === 'revise') setAsk({ stepId: id, action }); else void runStep(id, action) }} />}
-          </> : <SessionView sessionId={view.id} version={chat.tick} streaming={chat.streams[view.id] ?? null} onFresh={async () => { const r = await window.simon.chat.fresh(view.id); if (r.ok && r.session) { await refresh(); setView({ kind: 'session', id: r.session.id, agentId: r.session.agentId }) } else setNotice('Could not write the handoff note.') }} onBack={() => setView({ kind: 'board' })} />}
-          <CommandBar onHover={setGlow} draft={draft} onDraft={setDraft} onSend={send} voice={dictation.state} preview={dictation.preview} levels={dictation.levels} secondsLeft={dictation.left} canExtend={dictation.canExtend} onExtend={dictation.extend} onAttach={() => void attach()} error={dictation.error ?? (chat.error ? `ENGINE:${chat.error}` : null)} onVoice={dictation.toggle} running={sessionId !== null && sessionId in chat.streams} onStop={() => sessionId && chat.stop(sessionId)}
+          </> : <SessionView sessionId={view.id} version={chat.tick} streaming={chat.streams[view.id] ?? null} liveSkills={chat.skills[view.id] ?? []} onFresh={async () => { const r = await window.simon.chat.fresh(view.id); if (r.ok && r.session) { await refresh(); setView({ kind: 'session', id: r.session.id, agentId: r.session.agentId }) } else setNotice('Could not write the handoff note.') }} onBack={() => setView({ kind: 'board' })} />}
+          <CommandBar skills={skills} skill={skill} onSkill={chooseSkill} onHover={setGlow} draft={draft} onDraft={setDraft} onSend={send} voice={dictation.state} preview={dictation.preview} levels={dictation.levels} secondsLeft={dictation.left} canExtend={dictation.canExtend} onExtend={dictation.extend} onAttach={() => void attach()} error={dictation.error ?? (chat.error ? `ENGINE:${chat.error}` : null)} onVoice={dictation.toggle} running={sessionId !== null && sessionId in chat.streams} onStop={() => sessionId && chat.stop(sessionId)}
             placeholder={view.kind === 'session' ? 'Reply' : 'Ask, or tell the master brain what to do'} />
         </main>
         <RightRail expanded={railWide} onToggle={() => setRailWide(!railWide)} approval={chat.approvals[0] ? { id: chat.approvals[0].id, agentName: chat.approvals[0].agentName, title: chat.approvals[0].title, detail: chat.approvals[0].detail } : null} onApproval={chat.respond} limits={chat.limits}
