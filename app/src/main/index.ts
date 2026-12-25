@@ -1,3 +1,4 @@
+import { importHistory, stats } from './history'
 import { app, BrowserWindow, ipcMain, session, shell, dialog, Tray, Menu, nativeImage } from 'electron'
 import { join } from 'node:path'
 import { modelInstalled, transcribe, warmUp } from './stt'
@@ -177,6 +178,8 @@ secure('workspace:delete', async () => {
   if (r.ok && existsSync(r.value)) await shell.trashItem(r.value).catch(() => undefined)
   return { ok: r.ok, error: r.ok ? undefined : r.error }
 })
+secure('history:stats', () => stats(store))
+secure('history:import', (_e, data: unknown) => guard(() => importHistory(store, data)))
 secure('chat:stop', (_e, sessionId: string) => chat.stop(sessionId))
 secure('plan:approve', (_e, sessionId: string, messageId: string) => {
   try {

@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { ChatEvent, PendingApproval } from '../main/chat'
 import type { MovePreview } from '../main/move'
 import type { Framework } from '../shared/frameworkSchema'
+import type { Stats } from '../shared/history'
 import type { Settings, ProjectEvent, StepActionName, Project, Session, SessionSummary, Workspace } from '../shared/schema'
 
 export interface FrameworkView { dir: string; config: Framework; rules: string; goals: string; instructions: Record<string, string>; playbooks: Record<string, { name: string; text: string }[]>; knowledge: { name: string; text: string }[] }
@@ -51,6 +52,10 @@ const api = {
   skills: {
     list: (agentId: string): Promise<{ name: string; summary: string }[]> => ipcRenderer.invoke('skills:list', agentId),
     choose: (sessionId: string, name: string | null): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('session:skill', sessionId, name)
+  },
+  history: {
+    stats: (): Promise<Stats> => ipcRenderer.invoke('history:stats'),
+    import: (data: unknown): Promise<{ ok: boolean; value?: { projects: number; sessions: number }; error?: string }> => ipcRenderer.invoke('history:import', data)
   },
   steps: {
     action: (projectId: string, stepId: string, action: StepActionName, text?: string): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('step:action', projectId, stepId, action, text),

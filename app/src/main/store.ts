@@ -108,7 +108,7 @@ export class DataStore {
     this.db.transaction(() => {
       this.db.prepare('delete from undo where message_id in (select m.id from messages m join sessions s on s.id = m.session_id where s.ws_id = ?)').run(id)
       this.db.prepare('delete from messages where session_id in (select id from sessions where ws_id = ?)').run(id)
-      for (const t of ['sessions', 'projects', 'steps', 'events', 'documents', 'usage', 'agent_files', 'agents']) this.db.prepare(`delete from ${t} where ws_id = ?`).run(id)
+      for (const t of ['sessions', 'projects', 'steps', 'events', 'documents', 'usage', 'history', 'agent_files', 'agents']) this.db.prepare(`delete from ${t} where ws_id = ?`).run(id)
       this.db.prepare('delete from workspaces where id = ?').run(id)
     })()
     this.switchWorkspace(SEED_WORKSPACE.id)

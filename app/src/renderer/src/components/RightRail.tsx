@@ -7,7 +7,7 @@ import s from './RightRail.module.scss'
 
 export interface Approval { id: string; agentName: string; title: string; detail: string }
 
-const k = (n: number): string => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n))
+const k = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : String(n))
 
 export function RightRail({ expanded, onToggle, approval, onApproval, limits, onOpenSession }: {
   expanded: boolean; onToggle: () => void; approval: Approval | null; onApproval: (id: string, allow: boolean) => void; limits: Limits

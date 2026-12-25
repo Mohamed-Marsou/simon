@@ -185,6 +185,9 @@ export function moveProject(store: DataStore, projectId: string, toId: string, c
       const { sdkSessionId: _gone, ...rest } = s
       writeSession(store.db, { ...rest, workspaceId: toId, agentId: to(s.agentId), projectId: id, messages, memoryPct: 0, ...(note ? { handoffNote: note } : {}) })
     }
+    // Time spent goes with the project.
+    const moveWork = store.db.prepare('update history set ws_id = ?, project_id = ?, agent_id = ? where ws_id = ? and project_id = ? and agent_id = ?')
+    for (const r of store.db.prepare('select distinct agent_id from history where ws_id = ? and project_id = ?').all(fromId, projectId) as { agent_id: string }[]) moveWork.run(toId, id, to(r.agent_id), fromId, projectId, r.agent_id)
     for (const table of ['documents', 'steps']) store.db.prepare(`delete from ${table} where ws_id = ? and project_id = ?`).run(fromId, projectId)
     store.db.prepare('delete from projects where ws_id = ? and id = ?').run(fromId, projectId)
   }

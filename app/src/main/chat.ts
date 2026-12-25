@@ -10,6 +10,7 @@ import { Recorder, revert, revertDocs, type Change } from './undo'
 import { docTools } from './docs'
 import { orderAgents } from '../shared/order'
 import { slashCommand } from '../shared/skills'
+import { addWork } from './history'
 import { isStatusQuestion, statusAnswer } from './status'
 
 export type ChatEvent =
@@ -379,6 +380,16 @@ export class ChatService {
     const ctl = new AbortController()
     this.running.set(sessionId, ctl)
     this.emit({ type: 'start', sessionId })
+    // For the statistics: how long you took since the last reply (a long break does not count) and how long this one takes.
+    const began = Date.now()
+    const before = session.messages.filter((m) => m.role === 'assistant').at(-1)?.ts
+    const gap = before ? (began - Date.parse(before)) / 1000 : 0
+    let toolCount = 0
+    const record = (): void => addWork(this.store, {
+      ref: newId(), projectId: project?.id ?? null, agentId: agent.id, title: session.title, started: new Date(began).toISOString(),
+      you: gap > 0 && gap <= 1800 ? gap : 0, ai: (Date.now() - began) / 1000, messages: 1, tools: toolCount,
+      tokens: usage ? usage.context + usage.output : 0, cost: 0
+    })
     let answer = ''
     let usage: { output: number; context: number } | null = null
     let sdkId: string | undefined
@@ -427,6 +438,7 @@ export class ChatService {
           if (ctl.signal.aborted) return // stopped: whatever still arrives is ignored
           if (e.type === 'text') { answer += e.text; this.emit({ type: 'delta', sessionId, text: e.text }) }
           else if (e.type === 'tool') {
+            toolCount++
             // Short remarks before a tool ("Let me check…") belong with the steps, not in the answer.
             if (answer.trim() && answer.length < 300) { this.store.addMessage(sessionId, { role: 'tool', text: answer.trim() }); answer = ''; this.emit({ type: 'reset', sessionId }) }
             this.store.addMessage(sessionId, { role: 'tool', text: e.summary }); this.emit({ type: 'tool', sessionId, summary: e.summary }) }
@@ -439,10 +451,12 @@ export class ChatService {
       const stopped = new Promise<never>((_, reject) => ctl.signal.addEventListener('abort', () => reject(new Error('ABORTED')), { once: true }))
       await Promise.race([run, stopped])
       this.finish(sessionId, answer, usage, sdkId, changes(), earlier?.id, [...used])
+      record()
       this.emit({ type: 'done', sessionId })
     } catch (err) {
       const aborted = ctl.signal.aborted
       this.finish(sessionId, answer + (aborted ? ' [stopped]' : ''), usage, sdkId, changes(), undefined, [...used])
+      record()
       if (aborted) this.emit({ type: 'done', sessionId })
       else this.emit({ type: 'error', sessionId, error: (err as Error).message })
     } finally {

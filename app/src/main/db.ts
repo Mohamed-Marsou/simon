@@ -55,6 +55,10 @@ export function createSchema(db: Db): void {
       created_at text not null, updated_at text not null, primary key (ws_id, project_id, path));
     create table if not exists usage (ws_id text not null, day text not null, tokens integer not null, primary key (ws_id, day));
     create table if not exists undo (message_id text primary key, changes text not null);
+    create table if not exists history (
+      ws_id text not null, ref text not null, project_id text, agent_id text not null, title text not null, started text not null,
+      you_s real not null, ai_s real not null, messages integer not null, tools integer not null, tokens real not null, cost real not null,
+      primary key (ws_id, ref));
   `)
   // Columns added after the first database version.
   for (const [table, column] of [['sessions', 'skill'], ['messages', 'skills']]) {
