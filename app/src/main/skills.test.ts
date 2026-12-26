@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest'
+import { TEAM_PACK } from './testing/teamPack'
 import { mkdtempSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -31,7 +32,7 @@ describe('the skill format', () => {
 describe('skills in a chat', () => {
   let store: DataStore, chat: ChatService, seen: RunArgs[], events: ChatEvent[]
   beforeEach(() => {
-    store = new DataStore(mkdtempSync(join(tmpdir(), 'simon-skill-')))
+    store = new DataStore(mkdtempSync(join(tmpdir(), 'simon-skill-')), undefined, undefined, TEAM_PACK)
     seen = []; events = []
     const mock = new MockEngine()
     const engine: Engine = { run: (a) => { seen.push(a); return mock.run(a) } }
@@ -41,7 +42,7 @@ describe('skills in a chat', () => {
   const last = (id: string) => store.getSession(id)!.messages.at(-1)!
 
   it('Altio starts with no skills', () => {
-    const fresh = new DataStore(mkdtempSync(join(tmpdir(), 'simon-skill-')))
+    const fresh = new DataStore(mkdtempSync(join(tmpdir(), 'simon-skill-')), undefined, undefined, TEAM_PACK)
     for (const a of fresh.workspace().agents) expect(fresh.framework().playbooks(a.id)).toEqual([])
   })
   it('lists only the name and use line, then shows the skill the agent opens', async () => {
@@ -76,20 +77,20 @@ describe('skills in a chat', () => {
   it('removes the untouched shipped skills once and keeps edited ones', () => {
     const root = mkdtempSync(join(tmpdir(), 'simon-skill-'))
     const db = openDb(join(root, 'simon.db')); createSchema(db)
-    new DataStore(root, db)
+    new DataStore(root, db, undefined, TEAM_PACK)
     const [first, second] = SHIPPED_SKILLS.scout
     const put = db.prepare("insert into agent_files values ('altio', ?, ?)")
     put.run(`playbooks/scout/${first.name}.md`, `${first.text}\n`)
     put.run(`playbooks/scout/${second.name}.md`, 'MY OWN VERSION\n')
     db.prepare("delete from settings where key = 'shippedSkillsCleared'").run()
-    const again = new DataStore(root, db)
+    const again = new DataStore(root, db, undefined, TEAM_PACK)
     expect(again.framework().playbooks('scout').map((p) => p.name)).toEqual([second.name])
   })
 })
 
 describe('deleting a workspace', () => {
   it('removes everything it holds, returns to Altio, and never deletes Altio', () => {
-    const store = new DataStore(mkdtempSync(join(tmpdir(), 'simon-skill-')))
+    const store = new DataStore(mkdtempSync(join(tmpdir(), 'simon-skill-')), undefined, undefined, TEAM_PACK)
     expect(() => store.deleteWorkspace()).toThrow('CANNOT_DELETE')
     store.createWorkspace('Personal', 'general')
     const p = store.createProject('Thing'); store.createSession('master', p.id); store.putDoc(p.id, 'brief.md', 'x')

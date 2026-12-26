@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
+import { TEAM_PACK } from './testing/teamPack'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,12 +9,12 @@ import { MockEngine } from './engine'
 import { buildSystemPrompt, splitHandoff, toolsFor } from './prompts'
 import { extractActions } from './plan'
 import { FrameworkPackSchema } from '../shared/frameworkSchema'
-import { ALTIO_PACK, BLANK_PACK, GENERAL_PACK, PIPELINE_PACK, TEMPLATES } from '../shared/templates'
+import { BLANK_PACK, GENERAL_PACK, PIPELINE_PACK, TEMPLATES } from '../shared/templates'
 import { buildDashboard, renderDashboard } from '../shared/dashboard'
 
 let store: DataStore
 const dir = (): string => mkdtempSync(join(tmpdir(), 'simon-fw-'))
-beforeEach(() => { store = new DataStore(dir()) }) // the default framework is Altio
+beforeEach(() => { store = new DataStore(dir(), undefined, undefined, TEAM_PACK) }) // the the old three-team Altio
 
 describe('bundled frameworks', () => {
   it.each(TEMPLATES.map((t) => [t.id, t] as const))('%s is complete and consistent', (_id, pack) => {
@@ -27,17 +28,17 @@ describe('bundled frameworks', () => {
     for (const [id, files] of Object.entries(pack.config.knowledge ?? {})) for (const f of files) { expect(ids).toContain(id); expect(Object.keys(pack.knowledge)).toContain(f) }
   })
   it('the Altio framework has 3 leads and 8 specialists, each with its own instructions', () => {
-    expect(ALTIO_PACK.agents.filter((a) => a.kind === 'lead').map((a) => a.id)).toEqual(['desk', 'studio', 'growth'])
-    const specialists = ALTIO_PACK.agents.filter((a) => a.kind === 'specialist')
+    expect(TEAM_PACK.agents.filter((a) => a.kind === 'lead').map((a) => a.id)).toEqual(['desk', 'studio', 'growth'])
+    const specialists = TEAM_PACK.agents.filter((a) => a.kind === 'specialist')
     expect(specialists).toHaveLength(8)
-    for (const a of ALTIO_PACK.agents) expect(ALTIO_PACK.instructions[a.id]?.length).toBeGreaterThan(60)
+    for (const a of TEAM_PACK.agents) expect(TEAM_PACK.instructions[a.id]?.length).toBeGreaterThan(60)
     for (const s of specialists) expect(s.parent).toBeTruthy()
   })
 })
 
 describe('workspaces from frameworks', () => {
   it('a new account starts with Altio, kept as editable texts', () => {
-    expect(store.workspace().framework).toBe('altio'); expect(store.workspace().agents).toHaveLength(12)
+    expect(store.workspace().framework).toBe('altio-team'); expect(store.workspace().agents).toHaveLength(12)
     const fw = store.framework()
     expect(fw.instructions('scout')).toContain('You are Scout')
     expect(fw.playbooks('scout')).toEqual([])
@@ -57,7 +58,7 @@ describe('workspaces from frameworks', () => {
     expect(pack.instructions.scout).toBe('MY SCOUT'); expect(pack.playbooks.scout.some((p) => p.name === 'extra-one')).toBe(true)
     const id = store.createWorkspace('Copy', JSON.parse(JSON.stringify(pack)))
     expect(id).toBe('copy'); expect(store.framework().instructions('scout')).toBe('MY SCOUT')
-    expect(store.workspace().agents.map((a) => a.id)).toEqual(ALTIO_PACK.agents.map((a) => a.id))
+    expect(store.workspace().agents.map((a) => a.id)).toEqual(TEAM_PACK.agents.map((a) => a.id))
     expect(() => store.createWorkspace('Bad', { id: 'x' } as never)).toThrow()
   })
 })

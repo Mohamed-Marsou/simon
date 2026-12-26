@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { isStatusQuestion, statusAnswer } from './status'
-import { SEED_WORKSPACE } from '../shared/seed'
+import { SEED_WORKSPACE as SEED } from '../shared/seed'
+import { TEAM_PACK } from './testing/teamPack'
 import type { Project } from '../shared/schema'
+
+const SEED_WORKSPACE = { ...SEED, agents: TEAM_PACK.agents }
 
 const step = (id: string, state: 'todo' | 'done') => ({ id, title: `t ${id}`, required: true, state })
 const p: Project = { id: 'a', name: 'Clinic', createdAt: '', hasPlan: true, checklists: { scout: [step('SC-01', 'done'), step('SC-02', 'todo')] } }

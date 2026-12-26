@@ -17,6 +17,7 @@ import { agentFiles, exportPack, fileSlug, installPack, loadFramework, removeAge
 import { progress } from './prompts'
 import { SHIPPED_SKILLS } from '../shared/templates/shippedSkills'
 import { orderAgents } from '../shared/order'
+import { upgradeAltio } from './upgrade'
 
 export const newId = (): string => randomUUID().slice(0, 8)
 const now = (): string => new Date().toISOString()
@@ -42,6 +43,7 @@ export class DataStore {
     this.workspaceId = workspaceId ?? this.settings().workspaceId
     this.ensureSeed()
     this.clearShippedSkills()
+    for (const w of this.listWorkspaces()) upgradeAltio(this.db, readWorkspace(this.db, w.id)!)
   }
 
   private clearShippedSkills(): void {

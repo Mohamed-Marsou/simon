@@ -3,11 +3,11 @@ import { newData, start } from './helpers.mjs'
 const data = newData()
 let { app, page, check, say } = await start(data, '')
 
-for (const n of ['Desk', 'Scout', 'Closure', 'Expand', 'Studio', 'Branding', 'Dev', 'Quality', 'Growth', 'Content', 'Ads'])
+for (const n of ['Clients', 'Build', 'Quality', 'Marketing'])
   await page.getByRole('button', { name: n, exact: true }).first().waitFor()
-await check(true, 'Altio comes ready: 3 leads and 8 specialists in the sidebar')
+await check(true, 'Altio comes ready: 4 leads in the sidebar')
 
-await page.getByRole('button', { name: 'Scout', exact: true }).first().click()
+await page.getByRole('button', { name: 'Clients', exact: true }).first().click()
 await page.getByRole('button', { name: 'Agent settings' }).click()
 await page.getByLabel('Agent name').fill('Hunter')
 await page.getByLabel('Instructions').fill('You are Hunter. MY OWN TEST INSTRUCTIONS.')
@@ -16,7 +16,7 @@ await page.getByLabel('New skill name').fill('cold list'); await page.getByRole(
 await page.getByRole('button', { name: 'Save changes' }).click()
 await page.waitForSelector('text=Saved.')
 await check(true, 'agent settings: name, icon, instructions and a new skill are saved')
-await check((await page.locator('code').allInnerTexts()).some((t) => t.includes('agents/scout.md')), 'the screen shows where the instructions are saved')
+await check((await page.locator('code').allInnerTexts()).some((t) => t.includes('agents/clients.md')), 'the screen shows where the instructions are saved')
 await app.close()
 ;({ app, page, check, say } = await start(data, ''))
 await page.getByRole('button', { name: 'Hunter', exact: true }).first().waitFor()
@@ -40,7 +40,7 @@ await page.getByLabel('Agent name').or(page.getByPlaceholder('Agent name')).fill
 await page.getByRole('button', { name: 'Writer', exact: true }).first().waitFor()
 await check(true, 'agents can be added to any workspace')
 await page.getByTitle('Switch workspace').click(); await page.getByRole('menuitem', { name: /Altio Agency/ }).click()
-await page.getByRole('button', { name: 'Closure', exact: true }).first().waitFor()
+await page.getByRole('button', { name: 'Build', exact: true }).first().waitFor()
 
 await say('I am making a landing page for a clinic'); await page.waitForSelector('text=Who books appointments today')
 await say('Reception books by phone'); await page.getByRole('button', { name: 'Approve plan' }).click()

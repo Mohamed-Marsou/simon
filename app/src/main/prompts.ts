@@ -89,7 +89,7 @@ function leadPrompt({ workspace, agent }: PromptInput): string[] {
 
 function masterPrompt({ workspace, project, projects, brief, status, goals, interview, projectTypes }: PromptInput): string[] {
   const others = workspace.agents.filter((a) => a.id !== 'master')
-  const agentIds = others.map((a) => `${a.id} (${a.name})${a.kind === 'lead' ? ' [lead]' : ''}${a.parent ? ` [under ${a.parent}]` : ''}`).join(', ')
+  const agentIds = others.map((a) => `${a.id} (${a.name})${others.some((x) => x.parent === a.id) ? ' [lead]' : ''}${a.parent ? ` [under ${a.parent}]` : ''}`).join(', ')
   const types = (projectTypes ?? []).map((t) => `- ${t.id}: ${t.name} (usual agents: ${t.agents.join(', ')})`).join('\n')
   const ids = others.map((a) => a.id).join(', ')
   return [
@@ -111,7 +111,7 @@ When you have enough, give a 2-line summary, say what you would question, and th
 \`\`\`simon-plan
 {"projectName": "...", "type": "landing-page", "summary": "one line", "brief": "short: client, goal, deadline, budget, what exists, what is needed", "details": "everything else learned, in markdown", "checklists": {"scout": [{"title": "...", "required": true}]}}
 \`\`\`
-Keep the brief under 150 words: every agent reads it. Use only these agent ids: ${agentIds}. Give steps to specialists; give a lead a step only to coordinate. Include only agents this job needs, each with 1 to 12 concrete, checkable steps in order. The app shows the block to the owner for approval; do not claim it is approved.`,
+Keep the brief under 150 words: every agent reads it. Use only these agent ids: ${agentIds}. Give steps to whoever does the work; an agent marked [lead] has a team and gets a step only to coordinate. Include only agents this job needs, each with 1 to 12 concrete, checkable steps in order. The app shows the block to the owner for approval; do not claim it is approved.`,
     project?.hasPlan ? `PROJECT CONTEXT\nCurrent project: ${project.name}\n${brief ?? ''}\n\n${status ?? ''}\nDetails are in INDEX.md, decisions.md and each agent's documents: read them with read_document.`
       : project ? `DRAFT PROJECT: "${project.name}" exists but has no plan yet. Interview the owner and write its plan.` : ''
   ]

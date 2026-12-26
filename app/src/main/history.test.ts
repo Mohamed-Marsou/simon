@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest'
+import { TEAM_PACK } from './testing/teamPack'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,7 +19,7 @@ const file = {
 
 describe('importing work history', () => {
   let store: DataStore
-  beforeEach(() => { store = new DataStore(mkdtempSync(join(tmpdir(), 'simon-hist-'))) })
+  beforeEach(() => { store = new DataStore(mkdtempSync(join(tmpdir(), 'simon-hist-')), undefined, undefined, TEAM_PACK) })
 
   it('creates projects with their progress and chats with their own dates', () => {
     expect(importHistory(store, file)).toEqual({ projects: 1, sessions: 2 })

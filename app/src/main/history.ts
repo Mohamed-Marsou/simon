@@ -3,6 +3,7 @@ import { HistoryFileSchema, type HistoryFile, type Stats, type Sum } from '../sh
 import type { Project, Step } from '../shared/schema'
 import { writeSession } from './records'
 import { newId, type DataStore } from './store'
+import { MOVED_TO } from './upgrade'
 
 export interface Work {
   ref: string; projectId: string | null; agentId: string; title: string; started: string
@@ -20,7 +21,8 @@ export function importHistory(store: DataStore, input: unknown): { projects: num
   const ws = store.workspace()
   if (file.workspace !== ws.id) throw new Error('OTHER_WORKSPACE')
   const fallback = ws.agents.find((a) => a.kind !== 'master') ?? ws.agents[0]
-  const agent = (id: string) => ws.agents.find((a) => a.id === id) ?? fallback
+  // A file written before Altio had four leads names the old agents.
+  const agent = (id: string) => ws.agents.find((a) => a.id === id) ?? ws.agents.find((a) => a.id === MOVED_TO[id]) ?? fallback
   const count = { projects: 0, sessions: 0 }
 
   store.db.transaction(() => {

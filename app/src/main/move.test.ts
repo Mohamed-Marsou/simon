@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest'
+import { TEAM_PACK } from './testing/teamPack'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,7 +11,7 @@ import { MockEngine, type Engine } from './engine'
 let store: DataStore, id: string, other: string
 const plan = { projectName: 'Cafe site', summary: 'A cafe site.', brief: 'Brief.', checklists: { scout: [{ title: 'Find leads', required: true }], closure: [{ title: 'Send devis', required: true }] } }
 beforeEach(() => {
-  store = new DataStore(mkdtempSync(join(tmpdir(), 'simon-move-')))
+  store = new DataStore(mkdtempSync(join(tmpdir(), 'simon-move-')), undefined, undefined, TEAM_PACK)
   other = store.createWorkspace('Personal', 'general')
   store.switchWorkspace('altio')
   id = store.createProject('Cafe site').id

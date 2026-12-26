@@ -5,7 +5,7 @@ import { filesRoot, newData, start } from './helpers.mjs'
 
 const data = newData()
 const { app, page, check, say } = await start(data, 'altio')
-await page.getByRole('button', { name: 'Scout' }).first().click()
+await page.getByRole('button', { name: 'Clients' }).first().click()
 await page.getByRole('button', { name: 'New session' }).click()
 await say('write a readme in x')
 await page.getByRole('button', { name: 'Undo' }).waitFor()
